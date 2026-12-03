@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { zpVerify } from '@/lib/zarinpal';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,24 +37,12 @@ export async function GET(req: NextRequest) {
   const totalToman = orders.reduce((sum, o) => sum + Number(o.total_price), 0);
   const amountRial = Math.round(totalToman * 10);
 
-  const isSandbox = process.env.ZARINPAL_SANDBOX === 'true';
-  const baseUrl = isSandbox ? 'https://sandbox.zarinpal.com' : 'https://payment.zarinpal.com';
-  const merchantId = process.env.ZARINPAL_MERCHANT_ID;
-  if (!merchantId) return fail();
+  // خطای شبکه/تنظیمات: سفارش «ناموفق» علامت نمی‌خورد (ممکن است پرداخت انجام شده باشد)؛
+  // زرین‌پال تراکنش تأییدنشده را خودش برمی‌گرداند و بازگشت مجدد به همین آدرس امن است.
+  const verifyData = await zpVerify({ amountRial, authority });
+  if (verifyData.configError || verifyData.networkError) return fail();
 
-  let verifyData: any = null;
-  try {
-    const verifyRes = await fetch(`${baseUrl}/pg/v4/payment/verify.json`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ merchant_id: merchantId, amount: amountRial, authority }),
-    });
-    verifyData = await verifyRes.json();
-  } catch {
-    return fail();
-  }
-
-  if (verifyData && verifyData.data && (verifyData.data.code === 100 || verifyData.data.code === 101)) {
+  if (verifyData.data && (verifyData.data.code === 100 || verifyData.data.code === 101)) {
     await supabaseAdmin
       .from('orders')
       .update({

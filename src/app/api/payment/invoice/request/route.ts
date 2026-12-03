@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { zpRequest, zarinpalMode, type ZpWage } from '@/lib/zarinpal';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -34,28 +35,57 @@ export async function POST(req: NextRequest) {
     const amountToman = Number(inv.total_amount);
     if (!Number.isFinite(amountToman) || amountToman <= 0) return NextResponse.json({ error: 'مبلغ فاکتور نامعتبر است' }, { status: 400 });
 
-    const merchantId = process.env.ZARINPAL_MERCHANT_ID;
-    if (!merchantId) return NextResponse.json({ error: 'درگاه پرداخت تنظیم نشده است' }, { status: 500 });
-    const isSandbox = process.env.ZARINPAL_SANDBOX === 'true';
-    const baseUrl = isSandbox ? 'https://sandbox.zarinpal.com' : 'https://payment.zarinpal.com';
+    if (zarinpalMode() === 'none') return NextResponse.json({ error: 'درگاه پرداخت تنظیم نشده است' }, { status: 500 });
 
-    const zarinRes = await fetch(`${baseUrl}/pg/v4/payment/request.json`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        merchant_id: merchantId,
-        amount: Math.round(amountToman * 10), // ریال
-        callback_url: `${req.nextUrl.origin}/api/payment/invoice/verify`,
-        description: 'پرداخت فاکتور خدمات ویرا',
-        metadata: reqRow.phone ? { mobile: String(reqRow.phone).slice(0, 11) } : undefined,
-      }),
-    });
-    const zarinData = await zarinRes.json();
-    if (zarinData.data && zarinData.data.code === 100) {
+    const amountRial = Math.round(amountToman * 10); // ریال
+    const callbackUrl = `${req.nextUrl.origin}/api/payment/invoice/verify`;
+    const mobile = reqRow.phone ? String(reqRow.phone).slice(0, 11) : undefined;
+
+    // حالت تسهیم (دستی/خودکار/تا سقف مبلغ) را ادمین اصلی از پنل تعیین می‌کند.
+    // اگر تابع هنوز ساخته نشده یا شرایط برقرار نباشد، پرداخت عادی (دستی) انجام می‌شود.
+    let wages: ZpWage[] = [];
+    let wageMeta: { party_id: string; amount_rial: number; iban_last4: string }[] = [];
+    let splitNote: string | null = null;
+    try {
+      const pr = await supabaseAdmin.rpc('service_invoice_payment_plan', { p_invoice: invoiceId });
+      if (!pr.error && pr.data) {
+        const plan: any = pr.data;
+        splitNote = plan.note || null;
+        if (plan.mode === 'auto' && Array.isArray(plan.wages) && plan.wages.length > 0) {
+          wages = plan.wages.map((w: any) => ({ iban: String(w.iban), amount: Number(w.amount_rial), description: String(w.description || 'تسهیم') }));
+          wageMeta = plan.wages.map((w: any) => ({ party_id: String(w.party_id), amount_rial: Number(w.amount_rial), iban_last4: String(w.iban).slice(-4) }));
+          if (wages.reduce((s, w) => s + w.amount, 0) > amountRial) { wages = []; wageMeta = []; splitNote = 'جمع سهم‌ها از مبلغ بیشتر است؛ تسویه دستی'; }
+        }
+      }
+    } catch { /* تسهیم اختیاری است */ }
+
+    let zarinData = await zpRequest({ amountRial, callbackUrl, description: 'پرداخت فاکتور خدمات ویرا', mobile, wages });
+    if (zarinData.configError) return NextResponse.json({ error: 'درگاه پرداخت تنظیم نشده است' }, { status: 500 });
+    if (zarinData.networkError) return NextResponse.json({ error: 'ارتباط با درگاه پرداخت برقرار نشد؛ چند دقیقه بعد دوباره تلاش کنید' }, { status: 502 });
+
+    // خطاهای تسهیم زرین‌پال (۳۰- تا ۳۹-) یا رد شدن wages توسط واسطه: بدون تسهیم دوباره تلاش می‌شود تا پرداخت مشتری مختل نشود
+    const errCode = Number(zarinData.errors?.code);
+    const wagesRejected = wages.length > 0 && !(zarinData.data && zarinData.data.code === 100)
+      && ((errCode <= -30 && errCode >= -39) || /تسهیم|شبا|سهم/.test(String(zarinData.errors?.message || '')));
+    if (wagesRejected) {
+      splitNote = 'تسهیم توسط درگاه رد شد (' + (errCode || '؟') + ')؛ تسویه دستی';
+      wages = []; wageMeta = [];
+      zarinData = await zpRequest({ amountRial, callbackUrl, description: 'پرداخت فاکتور خدمات ویرا', mobile });
+      if (zarinData.configError) return NextResponse.json({ error: 'درگاه پرداخت تنظیم نشده است' }, { status: 500 });
+      if (zarinData.networkError) return NextResponse.json({ error: 'ارتباط با درگاه پرداخت برقرار نشد؛ چند دقیقه بعد دوباره تلاش کنید' }, { status: 502 });
+    }
+
+    if (zarinData.data && zarinData.data.code === 100 && zarinData.startUrl) {
       const authority = String(zarinData.data.authority);
       const upd = await supabaseAdmin.from('invoices').update({ payment_authority: authority }).eq('id', invoiceId);
       if (upd.error) return NextResponse.json({ error: 'ثبت اطلاعات پرداخت ناموفق بود' }, { status: 500 });
-      return NextResponse.json({ url: `${baseUrl}/pg/StartPay/${authority}` });
+      // ثبت حالت تسهیم (اگر ستون‌ها هنوز ساخته نشده باشند خطا نادیده گرفته می‌شود؛ تسهیم خودکار بدون آن‌ها فعال نمی‌شود)
+      await supabaseAdmin.from('invoices').update({
+        payment_split_mode: wages.length > 0 ? 'auto' : 'manual',
+        payment_split_note: splitNote,
+        payment_wages: wages.length > 0 ? wageMeta : null,
+      }).eq('id', invoiceId);
+      return NextResponse.json({ url: zarinData.startUrl });
     }
     return NextResponse.json({ error: zarinData.errors?.message || 'خطا در اتصال به درگاه پرداخت' }, { status: 400 });
   } catch (err: any) {

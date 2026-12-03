@@ -11,7 +11,7 @@ import { Modal, Field, inputStyle, btn as uiBtn } from '@/components/admin/ui';
 type Seller = { id: string; shop_name: string; phone: string; city: string; is_approved: boolean; };
 type Product = { id: string; name: string; category: string; price: number; stock: number; };
 type Order = { id: string; full_name: string; phone: string; quantity: number; total_price: number; status: string; created_at: string; payment_method: string; };
-type Technician = { id: string; full_name: string; phone: string; city: string; specialty: string; national_id: string; experience: string; is_approved: boolean; created_at: string; photo_url: string | null; deleted_at?: string | null; delete_reason?: string | null; };
+type Technician = { id: string; full_name: string; phone: string; city: string; specialty: string; national_id: string; experience: string; is_approved: boolean; created_at: string; photo_url: string | null; deleted_at?: string | null; delete_reason?: string | null; doc_national_id_url?: string | null; doc_certificate_url?: string | null; doc_background_url?: string | null; doc_skill_card_url?: string | null; doc_extra_url?: string | null; doc_commitment_url?: string | null; bg_status?: string; bg_reference?: string | null; bg_issued_at?: string | null; bg_expires_at?: string | null; bg_note?: string | null; };
 type ServiceRequest = { id: string; issue_type: string; description: string; address: string; phone: string; status: string; created_at: string; technician_id: string | null; };
 
 const statusMap: Record<string, string> = {
@@ -54,6 +54,8 @@ const managementLinks = [
   { href: '/admin/import', icon: '📥', title: 'ورود گروهی با اکسل', color: '#0f766e', module: 'import' },
   { href: '/admin/users-access', icon: '🚫', title: 'مسدودسازی ورود کاربران', color: '#7f1d1d', module: 'admins' },
   { href: '/admin/risk', icon: '🛡', title: 'ریسک فاکتورها و بازبینی', color: '#b45309', module: 'finance' },
+  { href: '/admin/policies', icon: '⚙️', title: 'سیاست‌ها و تنظیمات', color: '#374151', module: 'policies' },
+  { href: '/help', icon: '📖', title: 'راهنمای سایت', color: '#2563eb', module: 'help' },
   { href: '/admin/sms', icon: '📱', title: 'پیامک‌ها و اعلان‌ها', color: '#0891b2', module: 'sms' },
   { href: '/admin/backups', icon: '💾', title: 'پشتیبان‌گیری و بازیابی', color: '#0f766e', module: 'backups' },
   { href: '/admin/discounts', icon: '🎟️', title: 'کدهای تخفیف', color: '#dc2626', module: 'discounts' },
@@ -69,6 +71,7 @@ const managementLinks = [
   { href: '/admin/ftth-rules', icon: '📶', title: 'قواعد شماره مجازی FTTH', color: '#0369a1', module: 'services' },
   { href: '/admin/settlement', icon: '🤝', title: 'تقسیم درآمد و ذی‌نفعان (پورسانت، شرکا)', color: '#b45309', module: 'finance' },
   { href: '/admin/ledger', icon: '📒', title: 'دفتر تسویه و آرشیو مالیاتی', color: '#4338ca', module: 'finance' },
+  { href: '/admin/payment-split', icon: '⚡', title: 'حالت تسویه پرداخت آنلاین (دستی / خودکار)', color: '#0f766e', module: 'finance' },
   { href: '/admin/technician-penalties', icon: '⚖️', title: 'عملکرد و امتیاز تکنسین‌ها', color: '#be123c', module: 'technicians' },
   { href: '/admin/admins', icon: '🛡️', title: 'مدیران و سطح دسترسی', color: '#111827', module: 'admins' },
 ];
@@ -92,6 +95,8 @@ export default function AdminPanel() {
   const [editForm, setEditForm] = useState({ full_name: '', phone: '', city: '', specialty: '', national_id: '', experience: '' });
   const [editErr, setEditErr] = useState('');
   const [editBusy, setEditBusy] = useState(false);
+  const [bgForm, setBgForm] = useState({ status: 'none', reference: '', issued: '', expires: '', note: '' });
+  const [bgMsg, setBgMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [serviceRequests, setServiceRequests] = useState<ServiceRequest[]>([]);
   const [activeTab, setActiveTab] = useState<'orders' | 'sellers' | 'products' | 'technicians' | 'service'>('orders');
   const [loading, setLoading] = useState(true);
@@ -214,6 +219,8 @@ export default function AdminPanel() {
   function openEditTech(t: Technician) {
     setEditTech(t);
     setEditErr('');
+    setBgMsg(null);
+    setBgForm({ status: t.bg_status || 'none', reference: t.bg_reference || '', issued: t.bg_issued_at || '', expires: t.bg_expires_at || '', note: t.bg_note || '' });
     setEditForm({
       full_name: t.full_name || '', phone: t.phone || '', city: t.city || '',
       specialty: t.specialty || '', national_id: t.national_id || '', experience: t.experience || '',
@@ -236,6 +243,19 @@ export default function AdminPanel() {
       return;
     }
     setEditTech(null);
+    fetchData();
+  }
+
+  async function saveBg() {
+    if (!editTech) return;
+    setEditBusy(true); setBgMsg(null);
+    const res = await supabase.rpc('admin_set_technician_background', {
+      p_id: editTech.id, p_status: bgForm.status, p_reference: bgForm.reference || null,
+      p_issued: bgForm.issued || null, p_expires: bgForm.expires || null, p_note: bgForm.note || null,
+    });
+    setEditBusy(false);
+    if (res.error) { setBgMsg({ ok: false, text: res.error.message }); return; }
+    setBgMsg({ ok: true, text: 'تأییدیه انتظامی ثبت شد.' });
     fetchData();
   }
 
@@ -480,6 +500,11 @@ export default function AdminPanel() {
                           background: t.is_approved ? "#d1fae5" : "#fef3c7",
                           color: t.is_approved ? "#065f46" : "#d97706"
                         }}>{t.deleted_at ? 'بایگانی‌شده' : (t.is_approved ? strings.status_approved : strings.status_pending)}</span>
+                        <div style={{fontSize:"11px", marginTop:"4px", color: t.bg_status === 'verified' && t.bg_expires_at && t.bg_expires_at >= new Date().toISOString().slice(0, 10) ? "#065f46" : "#92400e"}}>
+                          {t.bg_status === 'verified'
+                            ? (t.bg_expires_at && t.bg_expires_at >= new Date().toISOString().slice(0, 10) ? '✓ تأییدیه انتظامی تا ' + t.bg_expires_at : '⚠ تأییدیه انتظامی منقضی')
+                            : (t.bg_status === 'submitted' || (t.bg_status !== 'verified' && t.bg_status !== 'rejected' && t.doc_background_url)) ? '… مدرک انتظامی ارسال شده، در انتظار بررسی' : t.bg_status === 'rejected' ? '✗ تأییدیه انتظامی رد شد' : '— تأییدیه انتظامی ندارد'}
+                        </div>
                       </td>
                       <td style={{padding:"12px", display:"flex", gap:"8px"}}>
                         {can(myPerms.perms, 'technicians', 'edit') && (
@@ -675,6 +700,35 @@ export default function AdminPanel() {
           </Field>
           <Field label="کد ملی"><input value={editForm.national_id} onChange={e => setEditForm({ ...editForm, national_id: e.target.value.replace(/\D/g, '').slice(0, 10) })} style={{ ...inputStyle, direction: 'ltr' }} /></Field>
           <Field label="سابقه / توضیحات"><textarea rows={3} value={editForm.experience} onChange={e => setEditForm({ ...editForm, experience: e.target.value })} style={inputStyle} /></Field>
+          <div style={{ border: '1px solid #bfdbfe', borderRadius: 10, padding: 12, marginTop: 14 }}>
+            <b style={{ fontSize: 13, color: '#1e3a8a' }}>تأییدیه انتظامی (گواهی عدم سوءپیشینه)</b>
+            <div style={{ fontSize: 12, margin: '8px 0', lineHeight: 2 }}>
+              مدارک بارگذاری‌شده:{' '}
+              {([['doc_background_url', 'گواهی عدم سوءپیشینه'], ['doc_national_id_url', 'کارت ملی'], ['doc_certificate_url', 'مدرک تحصیلی/فنی'], ['doc_skill_card_url', 'کارت مهارت'], ['doc_extra_url', 'مدرک تکمیلی'], ['doc_commitment_url', 'تعهدنامه']] as [keyof Technician, string][])
+                .filter(([k]) => !!editTech[k])
+                .map(([k, label]) => <a key={k} href={String(editTech[k])} target="_blank" rel="noreferrer" style={{ marginLeft: 10, color: '#1d4ed8' }}>{label}</a>)}
+              {!editTech.doc_background_url && <span style={{ color: '#b91c1c' }}> (گواهی سوءپیشینه بارگذاری نشده)</span>}
+            </div>
+            <p style={{ fontSize: 12, color: '#6b7280', lineHeight: 1.9, margin: '4px 0 8px' }}>
+              مدرک را از تکنسین بگیرید، اصالت آن را در سامانه‌ی رسمی (عدل ایران، بخش استعلام اصالت گواهی) استعلام کنید و بعد اینجا ثبت کنید. برای وضعیت «تأیید شده»، کد رهگیری و تاریخ‌ها الزامی است.
+            </p>
+            <Field label="وضعیت">
+              <select value={bgForm.status} onChange={e => setBgForm({ ...bgForm, status: e.target.value })} style={inputStyle}>
+                <option value="none">ثبت نشده</option>
+                <option value="submitted">مدرک دریافت شد (در انتظار بررسی)</option>
+                <option value="verified">تأیید شده</option>
+                <option value="rejected">رد شد</option>
+              </select>
+            </Field>
+            <Field label="کد رهگیری گواهی"><input value={bgForm.reference} onChange={e => setBgForm({ ...bgForm, reference: e.target.value })} style={{ ...inputStyle, direction: 'ltr' }} /></Field>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <div style={{ flex: 1 }}><Field label="تاریخ صدور"><input type="date" value={bgForm.issued} onChange={e => setBgForm({ ...bgForm, issued: e.target.value })} style={inputStyle} /></Field></div>
+              <div style={{ flex: 1 }}><Field label="تاریخ انقضا"><input type="date" value={bgForm.expires} onChange={e => setBgForm({ ...bgForm, expires: e.target.value })} style={inputStyle} /></Field></div>
+            </div>
+            <Field label="یادداشت"><input value={bgForm.note} onChange={e => setBgForm({ ...bgForm, note: e.target.value })} style={inputStyle} /></Field>
+            {bgMsg && <p style={{ color: bgMsg.ok ? '#065f46' : '#dc2626', fontSize: 13, marginTop: 8 }}>{bgMsg.text}</p>}
+            <button onClick={saveBg} disabled={editBusy} style={{ ...uiBtn('#1e3a8a'), padding: '8px 18px', fontSize: 13, marginTop: 10, opacity: editBusy ? 0.6 : 1 }}>ثبت تأییدیه انتظامی</button>
+          </div>
           {editErr && <p style={{ color: '#dc2626', fontSize: 13, marginTop: 10 }}>{editErr}</p>}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
             <button onClick={() => setEditTech(null)} disabled={editBusy} style={{ ...uiBtn('#e5e7eb', '#374151'), padding: '8px 18px', fontSize: 13 }}>انصراف</button>

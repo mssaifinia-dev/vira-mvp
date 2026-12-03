@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { zpRequest, zarinpalMode } from '@/lib/zarinpal';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,33 +43,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'مبلغ سفارش نامعتبر است' }, { status: 400 });
     }
 
-    const merchantId = process.env.ZARINPAL_MERCHANT_ID;
-    if (!merchantId) return NextResponse.json({ error: 'درگاه پرداخت تنظیم نشده است' }, { status: 500 });
+    if (zarinpalMode() === 'none') return NextResponse.json({ error: 'درگاه پرداخت تنظیم نشده است' }, { status: 500 });
 
-    const isSandbox = process.env.ZARINPAL_SANDBOX === 'true';
-    const baseUrl = isSandbox ? 'https://sandbox.zarinpal.com' : 'https://payment.zarinpal.com';
     // زرین‌پال مبلغ را به ریال می‌گیرد؛ قیمت‌های ما تومان است
     const amountRial = Math.round(amountToman * 10);
     const callbackUrl = `${req.nextUrl.origin}/api/payment/verify`;
 
-    const zarinRes = await fetch(`${baseUrl}/pg/v4/payment/request.json`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        merchant_id: merchantId,
-        amount: amountRial,
-        callback_url: callbackUrl,
-        description: description || 'خرید از ویرا',
-        metadata: mobile ? { mobile } : undefined,
-      }),
-    });
-    const zarinData = await zarinRes.json();
+    const zarinData = await zpRequest({ amountRial, callbackUrl, description: description || 'خرید از ویرا', mobile: mobile || undefined });
+    if (zarinData.configError) return NextResponse.json({ error: 'درگاه پرداخت تنظیم نشده است' }, { status: 500 });
+    if (zarinData.networkError) return NextResponse.json({ error: 'ارتباط با درگاه پرداخت برقرار نشد؛ چند دقیقه بعد دوباره تلاش کنید' }, { status: 502 });
 
-    if (zarinData.data && zarinData.data.code === 100) {
+    if (zarinData.data && zarinData.data.code === 100 && zarinData.startUrl) {
       const authority = String(zarinData.data.authority);
       const upd = await supabaseAdmin.from('orders').update({ payment_authority: authority }).in('id', orderIds).eq('user_id', u.user.id);
       if (upd.error) return NextResponse.json({ error: 'ثبت اطلاعات پرداخت ناموفق بود' }, { status: 500 });
-      return NextResponse.json({ url: `${baseUrl}/pg/StartPay/${authority}` });
+      return NextResponse.json({ url: zarinData.startUrl });
     }
 
     const errorMessage = zarinData.errors?.message || 'خطا در اتصال به درگاه پرداخت';
