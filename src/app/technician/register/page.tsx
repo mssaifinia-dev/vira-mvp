@@ -133,7 +133,8 @@ export default function TechnicianRegister() {
     const path = `${userId}/${prefix}-${Date.now()}.${ext}`;
     const res = await supabase.storage.from('technician-documents').upload(path, file);
     if (res.error) throw new Error('خطا در آپلود ' + prefix + ': ' + res.error.message);
-    return supabase.storage.from('technician-documents').getPublicUrl(path).data.publicUrl;
+    // bucket خصوصی است؛ فقط مسیر ذخیره می‌شود و مدیر با لینک موقت می‌بیند
+    return path;
   }
 
   async function handleSubmit() {

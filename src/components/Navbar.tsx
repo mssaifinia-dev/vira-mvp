@@ -167,6 +167,7 @@ export default function Navbar() {
           {!isTechnician ? (
             <Link href="/technician" style={tabStyle}>درخواست تکنسین</Link>
           ) : null}
+          <Link href="/help" style={tabStyle}>راهنما</Link>
           <Link href="/support" style={tabStyle}>پشتیبانی</Link>
 
           {user ? (

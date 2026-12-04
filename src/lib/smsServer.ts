@@ -38,28 +38,45 @@ export async function kavenegarCall(endpoint: string, params: URLSearchParams): 
 
 type Category = 'SERVICE' | 'ORDER' | 'ACCOUNT';
 
-const CATEGORY: Record<string, Category> = {
-  order_created_customer: 'ORDER', order_created_seller: 'ORDER', order_status: 'ORDER', order_paid: 'ORDER',
-  invoice_confirm_code: 'SERVICE',
-  tech_registered: 'ACCOUNT', tech_approved: 'ACCOUNT', tech_rejected: 'ACCOUNT', tech_added_by_admin: 'ACCOUNT',
-  seller_registered: 'ACCOUNT', seller_approved: 'ACCOUNT', seller_rejected: 'ACCOUNT',
-  support_reply: 'ACCOUNT', test: 'ACCOUNT',
+// الگوهای مشخص: رویداد → نام الگو و متغیرها (فقط %token و %token2؛ بدون فاصله)
+type Spec = { template: string; params: { param: 'token' | 'token2'; field: string }[] };
+const P1 = (field: string): Spec['params'] => [{ param: 'token', field }];
+const SPECS: Record<string, Spec> = {
+  request_created: { template: 'vira-request-created', params: P1('no') },
+  request_assigned_tech: { template: 'vira-request-assigned', params: P1('no') },
+  request_accepted: { template: 'vira-request-accepted', params: [{ param: 'token', field: 'name' }, { param: 'token2', field: 'eta' }] },
+  request_completed: { template: 'vira-request-completed', params: P1('no') },
+  request_cancelled: { template: 'vira-request-cancelled', params: P1('no') },
+  invoice_customer_approved: { template: 'vira-invoice-approved', params: P1('no') },
+  invoice_paid_out: { template: 'vira-invoice-paid', params: [{ param: 'token', field: 'amount' }, { param: 'token2', field: 'no' }] },
+  order_created_customer: { template: 'vira-order', params: P1('name') },
+  order_created_seller: { template: 'vira-order-seller', params: P1('shop') },
+  order_status: { template: 'vira-order-status', params: P1('status') },
+  order_paid: { template: 'vira-order-paid', params: P1('amount') },
+  tech_registered: { template: 'vira-account-received', params: P1('name') },
+  seller_registered: { template: 'vira-account-received', params: P1('name') },
+  tech_approved: { template: 'vira-account-approved', params: P1('name') },
+  seller_approved: { template: 'vira-account-approved', params: P1('name') },
+  tech_added_by_admin: { template: 'vira-account-approved', params: P1('name') },
+  tech_rejected: { template: 'vira-account-rejected', params: P1('name') },
+  seller_rejected: { template: 'vira-account-rejected', params: P1('name') },
+  support_reply: { template: 'vira-support-reply', params: P1('name') },
+  test: { template: 'vira-account-received', params: P1('name') },
 };
-const DEFAULT_TPL: Record<Category, string> = { SERVICE: 'vira-service', ORDER: 'vira-order', ACCOUNT: 'vira-account' };
 
-function templateFor(event?: string): string {
-  const cat: Category = (event && CATEGORY[event]) || 'SERVICE';
-  return process.env['KAVENEGAR_TPL_' + cat] || process.env.KAVENEGAR_NOTIFY_TEMPLATE || DEFAULT_TPL[cat];
+/** بقیه‌ی رویدادها (درخواست خدمات، آزمایشی، ...) با الگوی عمومی خدمات: vira-service و %token10 */
+function serviceTemplate(): string {
+  return process.env.KAVENEGAR_TPL_SERVICE || process.env.KAVENEGAR_NOTIFY_TEMPLATE || 'vira-service';
 }
 
-/** متن برای متغیر token10: بدون نام برند (الگو دارد)، بدون خط جدید، حداکثر ۱۰۰ نویسه */
+/** متن برای متغیر token10: بدون نام برند، بدون خط جدید، حداکثر ۱۰۰ نویسه */
 function toToken10(message: string): string {
   let t = message.replace(/^ویرا:\s*/, '').replace(/\s+/g, ' ').trim();
   if (t.length > 100) t = t.slice(0, 97).trimEnd() + '...';
   return t;
 }
 
-export async function sendNotifySms(phone: string, message: string, event?: string): Promise<SmsResult> {
+export async function sendNotifySms(phone: string, message: string, event?: string, tokens?: Record<string, string> | null): Promise<SmsResult> {
   const params = new URLSearchParams();
   params.append('receptor', phone);
   let endpoint: string;
@@ -78,8 +95,17 @@ export async function sendNotifySms(phone: string, message: string, event?: stri
     params.append('sender', process.env.KAVENEGAR_SENDER);
   } else {
     endpoint = 'verify/lookup.json';
-    params.append('template', templateFor(event));
-    params.append('token10', toToken10(message));
+    const spec = event ? SPECS[event] : undefined;
+    const eff = event === 'test' && !tokens ? { name: 'آزمایشی' } : tokens;
+    const vals = spec && eff ? spec.params.map((p) => String((eff as Record<string, string>)[p.field] ?? '').trim()) : [];
+    if (spec && vals.length === spec.params.length && vals.every((v) => v !== '')) {
+      params.append('template', process.env['KAVENEGAR_TPL_' + spec.template.toUpperCase().replace(/-/g, '_')] || spec.template);
+      spec.params.forEach((p, i) => params.append(p.param, vals[i].slice(0, 100).replace(/\s+/g, '\u200c')));
+    } else {
+      // الگوی عمومی (فقط در صورت پشتیبانی حساب از token10)
+      params.append('template', serviceTemplate());
+      params.append('token10', toToken10(message));
+    }
   }
   try {
     const r = await kavenegarCall(endpoint, params);

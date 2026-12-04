@@ -23,18 +23,26 @@ function same(a: string, b: string) {
   return r === 0;
 }
 
-async function authorized(req: NextRequest): Promise<boolean> {
+async function authorized(req: NextRequest): Promise<'cron' | 'secret' | 'user' | null> {
   const h = req.headers.get('authorization') || '';
   const token = h.toLowerCase().startsWith('bearer ') ? h.slice(7).trim() : '';
-  if (!token) return false;
-  if (process.env.SMS_PROCESS_SECRET && same(token, process.env.SMS_PROCESS_SECRET)) return true;
-  if (process.env.CRON_SECRET && same(token, process.env.CRON_SECRET)) return true;
+  if (!token) return null;
+  if (process.env.SMS_PROCESS_SECRET && same(token, process.env.SMS_PROCESS_SECRET)) return 'secret';
+  if (process.env.CRON_SECRET && same(token, process.env.CRON_SECRET)) return 'cron';
   const u = await supabaseAdmin.auth.getUser(token);
-  return !u.error && !!u.data.user;
+  return !u.error && !!u.data.user ? 'user' : null;
 }
 
 async function run(req: NextRequest) {
-  if (!(await authorized(req))) return NextResponse.json({ error: 'دسترسی ندارید' }, { status: 401 });
+  const kind = await authorized(req);
+  if (!kind) return NextResponse.json({ error: 'دسترسی ندارید' }, { status: 401 });
+
+  // کرون روزانه: برنامه‌های افزایش خودکار قیمت (shopping list) که موعدشان رسیده را هم اجرا می‌کند
+  let priceSchedulesRun = 0;
+  if (kind === 'cron') {
+    const ps = await supabaseAdmin.rpc('run_due_price_schedules');
+    if (!ps.error) priceSchedulesRun = Number(ps.data || 0);
+  }
   if (!process.env.KAVENEGAR_API_KEY) return NextResponse.json({ error: 'KAVENEGAR_API_KEY تنظیم نشده است' }, { status: 503 });
 
   const started = Date.now();
@@ -54,7 +62,7 @@ async function run(req: NextRequest) {
     // پنج‌تا پنج‌تا هم‌زمان
     for (let i = 0; i < rows.length; i += 5) {
       await Promise.all(rows.slice(i, i + 5).map(async (row) => {
-        const r = await sendNotifySms(row.phone, row.message, row.event);
+        const r = await sendNotifySms(row.phone, row.message, row.event, row.tokens);
         await supabaseAdmin.rpc('sms_mark', {
           p_id: row.id, p_ok: r.ok, p_provider_id: r.providerId ?? null, p_error: r.error ?? null, p_permanent: !!r.permanent,
         });
@@ -65,7 +73,7 @@ async function run(req: NextRequest) {
     }
     if (rows.length < 20) break;
   }
-  return NextResponse.json({ ok: true, sent, failed, will_retry: retry });
+  return NextResponse.json({ ok: true, sent, failed, will_retry: retry, price_schedules_run: priceSchedulesRun });
 }
 
 export const POST = run;

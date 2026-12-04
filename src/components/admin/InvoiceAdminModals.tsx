@@ -24,7 +24,7 @@ export function linesFromItems(items: any[]): EditorLine[] {
   return out.length ? out : [emptyLine()];
 }
 
-/** برای مدیر: قیمت واحد هر ردیف قابل تغییر است (اگر خالی بماند، قیمت فهرست بها) */
+/** برای مدیر: قیمت واحد هر ردیف قابل تغییر است (اگر خالی بماند، قیمت shopping list) */
 export function linesPayload(lines: EditorLine[]) {
   return lines
     .filter((l) => (l.kind === 'custom' ? l.name.trim() && Number(l.unit_price) > 0 : !!l.service_item_id))
@@ -50,7 +50,7 @@ export function LinesEditor({ lines, onChange, prices }: { lines: EditorLine[]; 
             </select>
           )}
           <input inputMode="numeric" value={l.unit_price} onChange={(e) => patch(l.key, { unit_price: e.target.value.replace(/[^0-9]/g, '') })}
-            placeholder={l.kind === 'custom' ? 'قیمت واحد' : 'قیمت (خالی = فهرست بها)'} style={{ ...inputStyle, width: 150 }} />
+            placeholder={l.kind === 'custom' ? 'قیمت واحد' : 'قیمت (خالی = shopping list)'} style={{ ...inputStyle, width: 150 }} />
           <input inputMode="decimal" value={l.quantity} onChange={(e) => patch(l.key, { quantity: e.target.value.replace(/[^0-9.]/g, '') })} style={{ ...inputStyle, width: 70 }} aria-label="تعداد" />
           <button onClick={() => onChange(lines.length > 1 ? lines.filter((x) => x.key !== l.key) : lines)} disabled={lines.length === 1} style={btn('#fee2e2', '#dc2626')}>✕</button>
         </div>

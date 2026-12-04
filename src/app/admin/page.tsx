@@ -7,6 +7,8 @@ import ZoomableImage from '@/components/ZoomableImage';
 import { useMyPerms } from '@/lib/useMyPerms';
 import { can } from '@/lib/permissions';
 import { Modal, Field, inputStyle, btn as uiBtn } from '@/components/admin/ui';
+import { openTechDoc } from '@/lib/docUrl';
+import { key as normKey } from '@/lib/importCore';
 
 type Seller = { id: string; shop_name: string; phone: string; city: string; is_approved: boolean; };
 type Product = { id: string; name: string; category: string; price: number; stock: number; };
@@ -76,6 +78,34 @@ const managementLinks = [
   { href: '/admin/admins', icon: '🛡️', title: 'مدیران و سطح دسترسی', color: '#111827', module: 'admins' },
 ];
 
+// دسته‌بندی منو و کلیدواژه‌های جست‌وجو (لینک‌هایی که اینجا نیامده باشند خودکار زیر «سایر» می‌روند)
+const LINK_GROUPS: { title: string; icon: string; hrefs: string[] }[] = [
+  { title: 'کار روزانه', icon: '⭐', hrefs: ['/admin/requests', '/admin/support', '/admin/sellers', '/admin/customers', '/admin/reports'] },
+  { title: 'تکنسین‌ها و مراکز', icon: '🧰', hrefs: ['/admin/manage-services', '/admin/import', '/admin/technician-penalties', '/admin/ftth-rules'] },
+  { title: 'مالی و قیمت‌ها', icon: '💰', hrefs: ['/admin/finance-invoices', '/admin/settlement', '/admin/ledger', '/admin/payment-split', '/admin/finance', '/admin/risk'] },
+  { title: 'فروشگاه', icon: '🛒', hrefs: ['/admin/inventory', '/admin/categories', '/admin/discounts', '/admin/advertisements'] },
+  { title: 'محتوا و آموزش', icon: '📚', hrefs: ['/admin/about', '/admin/manage-academy', '/admin/manage-ai', '/help'] },
+  { title: 'سامانه، امنیت و تنظیمات', icon: '⚙️', hrefs: ['/admin/admins', '/admin/users-access', '/admin/history', '/admin/backups', '/admin/sms', '/admin/policies'] },
+];
+const LINK_KEYWORDS: Record<string, string> = {
+  '/admin/finance-invoices': 'shopping list فهرست بها قیمت خدمات نرخ فاکتور تأیید مالی پرداخت تکنسین واریز تقاضای وجه',
+  '/admin/import': 'اکسل excel ورود گروهی تکنسین سرپرست مرکز خیابان منطقه پاک‌سازی منطقه',
+  '/admin/manage-services': 'مرکز مخابراتی خیابان خدمت دسته سرپرست محدوده تکنسین',
+  '/admin/users-access': 'مسدود ورود کاربر بلاک ورود به جای کاربر تست',
+  '/admin/risk': 'ریسک تبانی بازبینی استثنا تقلب',
+  '/admin/policies': 'سیاست تنظیمات تأییدیه انتظامی سوء پیشینه اجباری',
+  '/admin/sms': 'پیامک کاوه نگار الگو صف',
+  '/admin/requests': 'درخواست تکنسین حذف هپی کال ارجاع',
+  '/admin/technician-penalties': 'امتیاز منفی انصراف جریمه عملکرد',
+  '/admin/settlement': 'تقسیم درآمد پورسانت شریک ذی‌نفع قالب',
+  '/admin/ledger': 'دفتر تسویه مالیات آرشیو واریز زرین‌پال',
+  '/admin/finance': 'سود زیان گزارش مالی',
+  '/admin/payment-split': 'تسهیم پرداخت آنلاین زرین‌پال خودکار دستی سقف مبلغ شبا',
+  '/admin/history': 'تاریخچه لاگ بازگردانی پاک‌سازی',
+  '/admin/backups': 'بکاپ پشتیبان بازیابی',
+  '/admin/admins': 'مدیر دسترسی مجوز',
+};
+
 export default function AdminPanel() {
   const [sellers, setSellers] = useState<Seller[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -84,6 +114,7 @@ export default function AdminPanel() {
   const [archivedTechs, setArchivedTechs] = useState<Technician[]>([]);
   const [showArchivedTech, setShowArchivedTech] = useState(false);
   const [editTech, setEditTech] = useState<Technician | null>(null);
+  const [menuQ, setMenuQ] = useState('');
   // حذف سفارش (فقط ادمین اصلی)
   const [selOrders, setSelOrders] = useState<string[]>([]);
   const [delOrders, setDelOrders] = useState<string[] | null>(null);
@@ -305,14 +336,57 @@ export default function AdminPanel() {
 
         <h1 style={{fontSize:"24px", fontWeight:"bold", color:"#1e3a8a", marginBottom:"24px"}}>{strings.admin_panel}</h1>
 
-        {/* کارت‌های مدیریتی */}
-        <div style={{
-          display:"grid",
-          gridTemplateColumns:"repeat(auto-fit, minmax(180px, 1fr))",
-          gap:"16px",
-          marginBottom:"32px"
-        }}>
-          {managementLinks.filter((l) => can(myPerms.perms, l.module, 'view')).map((link, i) => (
+        {/* کارت‌های مدیریتی: دسته‌بندی‌شده + جست‌وجو */}
+        <input
+          value={menuQ} onChange={e => setMenuQ(e.target.value)}
+          placeholder="جست‌وجو در بخش‌ها: مثلاً «قیمت»، «اکسل»، «پیامک»، «مسدود»، «فاکتور»..."
+          style={{width:"100%", boxSizing:"border-box", padding:"12px 14px", border:"1px solid #d1d5db", borderRadius:"12px", fontSize:"14px", marginBottom:"16px"}}
+        />
+        {(() => {
+          const visible = managementLinks.filter((l) => can(myPerms.perms, l.module, 'view'));
+          const q = normKey(menuQ);
+          const card = (link: typeof managementLinks[number], i: number) => (
+            <a key={link.href + i} href={link.href} style={{textDecoration:"none"}}>
+              <div style={{
+                background:"white", borderRadius:"14px", padding:"16px", textAlign:"center",
+                boxShadow:"0 2px 8px rgba(0,0,0,0.08)", borderTop: `4px solid ${link.color}`, cursor:"pointer", height:"100%"
+              }}>
+                <p style={{fontSize:"26px", marginBottom:"6px"}}>{link.icon}</p>
+                <p style={{fontSize:"13px", fontWeight:"bold", color:"#1f2937", lineHeight:1.7}}>{link.title}</p>
+              </div>
+            </a>
+          );
+          const grid = { display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(170px, 1fr))", gap:"12px", marginBottom:"22px" } as const;
+          if (q) {
+            const found = visible.filter((l) => normKey(l.title + ' ' + (LINK_KEYWORDS[l.href] || '')).includes(q));
+            return (
+              <div style={{marginBottom:"28px"}}>
+                <p style={{fontSize:"13px", color:"#6b7280", marginBottom:"10px"}}>{found.length} نتیجه</p>
+                <div style={grid}>{found.map(card)}</div>
+              </div>
+            );
+          }
+          const listed = new Set(LINK_GROUPS.flatMap((g) => g.hrefs));
+          const groups = [...LINK_GROUPS, { title: 'سایر', icon: '📌', hrefs: visible.filter((l) => !listed.has(l.href)).map((l) => l.href) }];
+          return (
+            <div style={{marginBottom:"12px"}}>
+              {groups.map((g) => {
+                const items = g.hrefs.map((h) => visible.find((l) => l.href === h)).filter(Boolean) as typeof managementLinks;
+                if (items.length === 0) return null;
+                return (
+                  <section key={g.title}>
+                    <h2 style={{fontSize:"15px", fontWeight:"bold", color:"#374151", margin:"6px 0 10px"}}>{g.icon} {g.title}</h2>
+                    <div style={grid}>{items.map(card)}</div>
+                  </section>
+                );
+              })}
+            </div>
+          );
+        })()}
+
+        {/* (کارت‌های قدیمی حذف شد) */}
+        <div style={{display:"none"}}>
+          {[].map((link: any, i: number) => (
             <a key={i} href={link.href} style={{textDecoration:"none"}}>
               <div style={{
                 background:"white",
@@ -706,7 +780,7 @@ export default function AdminPanel() {
               مدارک بارگذاری‌شده:{' '}
               {([['doc_background_url', 'گواهی عدم سوءپیشینه'], ['doc_national_id_url', 'کارت ملی'], ['doc_certificate_url', 'مدرک تحصیلی/فنی'], ['doc_skill_card_url', 'کارت مهارت'], ['doc_extra_url', 'مدرک تکمیلی'], ['doc_commitment_url', 'تعهدنامه']] as [keyof Technician, string][])
                 .filter(([k]) => !!editTech[k])
-                .map(([k, label]) => <a key={k} href={String(editTech[k])} target="_blank" rel="noreferrer" style={{ marginLeft: 10, color: '#1d4ed8' }}>{label}</a>)}
+                .map(([k, label]) => <button key={k} onClick={() => openTechDoc(String(editTech[k]))} style={{ marginLeft: 10, color: '#1d4ed8', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline', fontSize: 12 }}>{label}</button>)}
               {!editTech.doc_background_url && <span style={{ color: '#b91c1c' }}> (گواهی سوءپیشینه بارگذاری نشده)</span>}
             </div>
             <p style={{ fontSize: 12, color: '#6b7280', lineHeight: 1.9, margin: '4px 0 8px' }}>

@@ -225,7 +225,7 @@ export default function InvoicePage() {
 
         <div style={card}>
           <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>خدمات انجام‌شده و قطعات</h3>
-          {prices.length === 0 && <p style={{ fontSize: 13, color: '#b45309' }}>فهرست بهای خدمات هنوز توسط مدیر تعریف نشده است؛ فقط ردیف قطعه/سایر ثبت می‌شود.</p>}
+          {prices.length === 0 && <p style={{ fontSize: 13, color: '#b45309' }}>shopping list خدمات هنوز توسط مدیر تعریف نشده است؛ فقط ردیف قطعه/سایر ثبت می‌شود.</p>}
           {lines.map((l) => {
             const custom = customKeys.includes(l.key);
             return (
@@ -237,7 +237,7 @@ export default function InvoicePage() {
                   </>
                 ) : (
                   <select value={l.service_item_id} onChange={(e) => patchLine(l.key, { service_item_id: e.target.value })} style={{ ...input, flex: 3, minWidth: 200, width: 'auto' }}>
-                    <option value="">انتخاب خدمت از فهرست بها...</option>
+                    <option value="">انتخاب خدمت از shopping list...</option>
                     {prices.map((p) => <option key={p.id} value={p.id}>{p.title} — {money(p.unit_price)} تومان / {p.unit}</option>)}
                   </select>
                 )}

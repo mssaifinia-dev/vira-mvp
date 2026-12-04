@@ -402,13 +402,13 @@ export default function LedgerPage() {
         <Modal title={'ثبت پرداخت به ' + (parties[pickedParty]?.name || '')} onClose={() => !payBusy && setPayOpen(false)} width={480}>
           <p style={{ fontSize: 14 }}>{picked.length} ردیف · جمع <b>{money(pickedTotal)}</b> تومان</p>
           {canBank ? (dest ? <p style={{ fontSize: 13, direction: 'ltr', textAlign: 'right', background: '#f9fafb', borderRadius: 8, padding: 8 }}>{dest.holder_name} · {dest.bank_name || ''} · {dest.iban}</p> : <p style={{ fontSize: 13, color: '#b91c1c' }}>شبای معتبر ثبت نشده است (برای مالیات/بیمه لازم نیست).</p>) : <p style={{ fontSize: 12, color: '#9ca3af' }}>برای دیدن شبا به مجوز «حساب‌های بانکی» نیاز دارید.</p>}
-          <p style={{ fontSize: 12, color: '#6b7280', lineHeight: 1.9 }}>«واریز خودکار» فقط وقتی کار می‌کند که اتصال زرین‌پال روی سرور فعال شده باشد؛ در غیر این صورت: ابتدا واریز واقعی را انجام دهید، سپس شماره پیگیری را ثبت کنید. ثبت دوباره‌ی همین پرداخت (کلیک تکراری) ثبت دوباره‌ای ایجاد نمی‌کند.</p>
+          <p style={{ fontSize: 12, color: '#6b7280', lineHeight: 1.9 }}>ابتدا واریز واقعی را انجام دهید، سپس شماره پیگیری را ثبت کنید. (تسهیم خودکار هنگام پرداخت آنلاین مشتری از صفحه‌ی «حالت تسویه پرداخت آنلاین» تنظیم می‌شود.) ثبت دوباره‌ی همین پرداخت (کلیک تکراری) ثبت دوباره‌ای ایجاد نمی‌کند.</p>
           <Field label="شماره پیگیری پرداخت *"><input dir="ltr" value={payRef} onChange={(e) => { setPayRef(e.target.value); setPayErr(''); }} style={inputStyle} /></Field>
           <Field label="یادداشت"><input value={payNote} onChange={(e) => setPayNote(e.target.value)} style={inputStyle} /></Field>
           {payErr && <p style={{ color: '#dc2626', fontSize: 13, marginTop: 8 }}>{payErr}</p>}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
             <button onClick={() => setPayOpen(false)} disabled={payBusy} style={{ ...btn('#e5e7eb', '#374151'), padding: '8px 18px', fontSize: 13 }}>انصراف</button>
-            {canApprove && canBank && (
+            {canApprove && canBank && process.env.NEXT_PUBLIC_ZARINPAL_PAYOUT_UI === '1' && (
               <button onClick={submitAutoPay} disabled={payBusy || autoBusy} style={{ ...btn('#7e22ce'), padding: '8px 18px', fontSize: 13, opacity: payBusy || autoBusy ? 0.6 : 1 }}>{autoBusy ? 'در حال واریز...' : 'واریز خودکار (زرین‌پال)'}</button>
             )}
             <button onClick={submitPay} disabled={payBusy || autoBusy} style={{ ...btn('#16a34a'), padding: '8px 18px', fontSize: 13, opacity: payBusy || autoBusy ? 0.6 : 1 }}>{payBusy ? 'در حال ثبت...' : 'ثبت دستی پرداخت'}</button>

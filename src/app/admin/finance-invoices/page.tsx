@@ -7,6 +7,7 @@ import { can } from '@/lib/permissions';
 import { useMyPerms } from '@/lib/useMyPerms';
 import { Field, Modal, ReasonModal, badge, btn, downloadCsv, fmtDate, inputStyle, useToast } from '@/components/admin/ui';
 import { CreateInvoiceModal, DeleteInvoiceModal, EditInvoiceModal } from '@/components/admin/InvoiceAdminModals';
+import ShoppingListTools from '@/components/admin/ShoppingListTools';
 
 const money = (n: number | string | null | undefined) => Number(n || 0).toLocaleString('fa-IR');
 const statusInfo: Record<string, [string, string, string]> = {
@@ -66,8 +67,9 @@ export default function FinanceInvoicesPage() {
   const [voidTarget, setVoidTarget] = useState<any | null>(null);
   const [payConfirmTarget, setPayConfirmTarget] = useState<any | null>(null);
 
-  // فهرست بها
+  // shopping list
   const [priceOpen, setPriceOpen] = useState<null | 'add' | 'edit'>(null);
+  const [selPrices, setSelPrices] = useState<string[]>([]);
   const [priceEdit, setPriceEdit] = useState<any | null>(null);
   const [priceForm, setPriceForm] = useState({ code: '', title: '', unit: 'مورد', unit_price: '', sort_order: '0' });
   const [priceErr, setPriceErr] = useState('');
@@ -248,7 +250,7 @@ export default function FinanceInvoicesPage() {
     toast.show('ok', filtered.length + ' فاکتور خروجی گرفته شد.');
   }
 
-  // ---------- فهرست بها ----------
+  // ---------- shopping list ----------
   function openPrice(row: any | null) {
     setPriceForm(row ? { code: row.code || '', title: row.title, unit: row.unit, unit_price: String(row.unit_price), sort_order: String(row.sort_order) } : { code: '', title: '', unit: 'مورد', unit_price: '', sort_order: '0' });
     setPriceEdit(row); setPriceErr(''); setPriceOpen(row ? 'edit' : 'add');
@@ -337,7 +339,7 @@ export default function FinanceInvoicesPage() {
         {missing && <div style={{ background: '#fef3c7', color: '#92400e', borderRadius: 10, padding: 14, marginBottom: 16, fontSize: 14 }}>بخش مالی هنوز فعال نشده است. فایل 07_stage6_finance.sql را در Supabase اجرا کنید.</div>}
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-          {([['invoices', 'فاکتورها و تسویه'], ['prices', 'فهرست بهای خدمات'], ['rules', 'ارزش افزوده و کسورات']] as const).map(([k, l]) => (
+          {([['invoices', 'فاکتورها و تسویه'], ['prices', 'shopping list'], ['rules', 'ارزش افزوده و کسورات']] as const).map(([k, l]) => (
             <button key={k} onClick={() => setTab(k)} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontWeight: 'bold', background: tab === k ? '#1e3a8a' : 'white', color: tab === k ? 'white' : '#1e3a8a' }}>{l}</button>
           ))}
         </div>
@@ -399,19 +401,21 @@ export default function FinanceInvoicesPage() {
           </>
         )}
 
-        {/* ------------ فهرست بها ------------ */}
+        {/* ------------ shopping list ------------ */}
         {tab === 'prices' && (
           <>
             <div style={{ background: '#eef2ff', borderRadius: 10, padding: 12, marginBottom: 12, fontSize: 13, color: '#3730a3', lineHeight: 2 }}>
-              تکنسین فقط از همین فهرست خدمت انتخاب می‌کند و قیمت را از همین‌جا می‌گیرد. قیمت هر فاکتور هنگام صدور داخل خودش ثبت می‌شود؛ تغییر قیمت فاکتورهای قبلی را عوض نمی‌کند.
+              <b>shopping list</b> (فهرست قیمت خدمات): تکنسین فقط از همین فهرست خدمت انتخاب می‌کند و قیمت را از همین‌جا می‌گیرد. قیمت هر فاکتور هنگام صدور داخل خودش ثبت می‌شود؛ تغییر قیمت فاکتورهای قبلی را عوض نمی‌کند.
             </div>
             {canCreate && <button onClick={() => openPrice(null)} style={{ ...btn('#1e3a8a'), padding: '9px 16px', fontSize: 13, marginBottom: 12 }}>+ خدمت جدید</button>}
+            {canEdit && <ShoppingListTools prices={prices} selected={selPrices} onReload={load} canManage={canManage} />}
             <div style={{ background: 'white', borderRadius: 12, overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', minWidth: 620 }}>
-                <thead style={{ background: '#1e3a8a', color: 'white' }}><tr><th style={th}>کد</th><th style={th}>عنوان</th><th style={th}>واحد</th><th style={th}>قیمت واحد (تومان)</th><th style={th}>وضعیت</th><th style={th}>اقدام</th></tr></thead>
+                <thead style={{ background: '#1e3a8a', color: 'white' }}><tr>{canEdit && <th style={th}><input type="checkbox" aria-label="انتخاب همه" checked={prices.length > 0 && prices.every((x: any) => selPrices.includes(x.id))} onChange={(e) => setSelPrices(e.target.checked ? prices.map((x: any) => x.id) : [])} /></th>}<th style={th}>کد</th><th style={th}>عنوان</th><th style={th}>واحد</th><th style={th}>قیمت واحد (تومان)</th><th style={th}>وضعیت</th><th style={th}>اقدام</th></tr></thead>
                 <tbody>
-                  {prices.length === 0 ? <tr><td colSpan={6} style={{ padding: 32, textAlign: 'center', color: '#9ca3af' }}>خدمتی تعریف نشده است</td></tr> : prices.map((p) => (
+                  {prices.length === 0 ? <tr><td colSpan={7} style={{ padding: 32, textAlign: 'center', color: '#9ca3af' }}>خدمتی تعریف نشده است</td></tr> : prices.map((p) => (
                     <tr key={p.id} style={{ borderBottom: '1px solid #f3f4f6', opacity: p.is_active ? 1 : 0.6 }}>
+                      {canEdit && <td style={td}><input type="checkbox" aria-label="انتخاب" checked={selPrices.includes(p.id)} onChange={() => setSelPrices((s) => s.includes(p.id) ? s.filter((x) => x !== p.id) : [...s, p.id])} /></td>}
                       <td style={{ ...td, color: '#6b7280' }}>{p.code || '—'}</td>
                       <td style={{ ...td, fontWeight: 'bold' }}>{p.title}</td>
                       <td style={td}>{p.unit}</td>

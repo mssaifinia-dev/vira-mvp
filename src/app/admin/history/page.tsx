@@ -46,6 +46,7 @@ const actionLabels: Record<string, string> = {
   impersonate: 'ورود آزمایشی به‌جای کاربر',
   purge_region: 'پاک‌سازی منطقه',
   happy_call: 'هپی‌کال (ثبت به‌جای مشتری)',
+  background_check: 'تأییدیه انتظامی تکنسین',
 };
 
 const actionColor: Record<string, [string, string]> = {
@@ -65,6 +66,7 @@ const actionColor: Record<string, [string, string]> = {
   impersonate: ['#e0f2fe', '#075985'],
   purge_region: ['#fee2e2', '#7f1d1d'],
   happy_call: ['#ccfbf1', '#0f766e'],
+  background_check: ['#e0e7ff', '#3730a3'],
 };
 
 const UNDOABLE = ['update', 'archive', 'restore', 'create', 'delete'];
