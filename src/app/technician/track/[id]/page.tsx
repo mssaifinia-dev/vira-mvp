@@ -38,9 +38,17 @@ export default function TrackRequest() {
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
+  const [payNotice, setPayNotice] = useState('');
   const [rating, setRating] = useState(0);
   const [feedback, setFeedback] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
+
+  useEffect(() => {
+    // پیام بازگشت از درگاه پرداخت
+    const pm = new URLSearchParams(window.location.search).get('payment');
+    if (pm === 'pending') setPayNotice('وضعیت پرداخت هنوز از درگاه مشخص نشده است. اگر مبلغ از حسابتان کسر شده، تا چند دقیقه‌ی دیگر این صفحه به‌روز می‌شود؛ تا آن موقع دوباره پرداخت نکنید.');
+    else if (pm === 'failed') setPayNotice('پرداخت انجام نشد یا لغو شد. می‌توانید دوباره تلاش کنید.');
+  }, []);
 
   useEffect(() => {
     fetchRequest();
@@ -148,6 +156,9 @@ export default function TrackRequest() {
 
   return (
     <main style={{minHeight:"100vh", background:"#f3f4f6", padding:"32px 16px"}} dir="rtl">
+      {payNotice && (
+        <div style={{maxWidth:"640px", margin:"0 auto 16px", background:"#fef3c7", color:"#92400e", borderRadius:"12px", padding:"12px 16px", fontSize:"14px", lineHeight:1.9}}>{payNotice}</div>
+      )}
       <div style={{maxWidth:"500px", margin:"0 auto"}}>
 
         <h1 style={{fontSize:"22px", fontWeight:"bold", color:"#1e3a8a", textAlign:"center", marginBottom:"24px"}}>

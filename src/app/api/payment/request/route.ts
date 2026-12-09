@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { zpRequest } from '@/lib/zarinpal';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,36 +43,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'مبلغ سفارش نامعتبر است' }, { status: 400 });
     }
 
-    const merchantId = process.env.ZARINPAL_MERCHANT_ID;
-    if (!merchantId) return NextResponse.json({ error: 'درگاه پرداخت تنظیم نشده است' }, { status: 500 });
-
-    const isSandbox = process.env.ZARINPAL_SANDBOX === 'true';
-    const baseUrl = isSandbox ? 'https://sandbox.zarinpal.com' : 'https://payment.zarinpal.com';
     // زرین‌پال مبلغ را به ریال می‌گیرد؛ قیمت‌های ما تومان است
     const amountRial = Math.round(amountToman * 10);
-    const callbackUrl = `${req.nextUrl.origin}/api/payment/verify`;
+    // PAYMENT_CALLBACK_ORIGIN اختیاری است (مثلاً هنگام آزمایش روی لوکال: https://tamin-vira.ir)
+    const callbackUrl = `${process.env.PAYMENT_CALLBACK_ORIGIN || req.nextUrl.origin}/api/payment/verify`;
 
-    const zarinRes = await fetch(`${baseUrl}/pg/v4/payment/request.json`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        merchant_id: merchantId,
-        amount: amountRial,
-        callback_url: callbackUrl,
-        description: description || 'خرید از ویرا',
-        metadata: mobile ? { mobile } : undefined,
-      }),
-    });
-    const zarinData = await zarinRes.json();
+    // تمام ارتباط با زرین‌پال از طریق src/lib/zarinpal.ts (واسط ثابت‌آی‌پی، یا مستقیم در حالت قدیمی)
+    const zr = await zpRequest({ amountRial, callbackUrl, description: description || 'خرید از ویرا', mobile: mobile || undefined });
+    if (zr.configError) return NextResponse.json({ error: 'درگاه پرداخت تنظیم نشده است' }, { status: 500 });
+    if (zr.networkError) return NextResponse.json({ error: 'ارتباط با درگاه پرداخت برقرار نشد؛ چند لحظه بعد دوباره تلاش کنید' }, { status: 502 });
 
-    if (zarinData.data && zarinData.data.code === 100) {
-      const authority = String(zarinData.data.authority);
+    if (zr.data && zr.data.code === 100 && zr.startUrl) {
+      const authority = String(zr.data.authority);
       const upd = await supabaseAdmin.from('orders').update({ payment_authority: authority }).in('id', orderIds).eq('user_id', u.user.id);
       if (upd.error) return NextResponse.json({ error: 'ثبت اطلاعات پرداخت ناموفق بود' }, { status: 500 });
-      return NextResponse.json({ url: `${baseUrl}/pg/StartPay/${authority}` });
+      return NextResponse.json({ url: zr.startUrl });
     }
 
-    const errorMessage = zarinData.errors?.message || 'خطا در اتصال به درگاه پرداخت';
+    const errorMessage = (zr.errors && zr.errors.message) || 'خطا در اتصال به درگاه پرداخت';
     return NextResponse.json({ error: errorMessage }, { status: 400 });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'خطای سرور' }, { status: 500 });

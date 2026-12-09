@@ -42,6 +42,8 @@ export default function CartPage() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('payment') === 'failed') {
       setError('پرداخت انجام نشد یا لغو شد. لطفاً دوباره تلاش کنید.');
+    } else if (params.get('payment') === 'pending') {
+      setError('وضعیت پرداخت شما هنوز از درگاه مشخص نشده است. اگر مبلغ از حسابتان کسر شده، تا چند دقیقه‌ی دیگر سفارش به‌روز می‌شود؛ اگر نشد با پشتیبانی تماس بگیرید. تا آن موقع دوباره پرداخت نکنید.');
     }
   }, []);
 
