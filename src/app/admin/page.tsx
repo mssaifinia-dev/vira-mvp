@@ -9,11 +9,12 @@ import { can } from '@/lib/permissions';
 import { Modal, Field, inputStyle, btn as uiBtn } from '@/components/admin/ui';
 import { openTechDoc } from '@/lib/docUrl';
 import { key as normKey } from '@/lib/importCore';
+import AddTechnicianModal from '@/components/admin/AddTechnicianModal';
 
 type Seller = { id: string; shop_name: string; phone: string; city: string; is_approved: boolean; };
 type Product = { id: string; name: string; category: string; price: number; stock: number; };
 type Order = { id: string; full_name: string; phone: string; quantity: number; total_price: number; status: string; created_at: string; payment_method: string; payment_status?: string | null; };
-type Technician = { id: string; full_name: string; phone: string; city: string; specialty: string; national_id: string; experience: string; is_approved: boolean; created_at: string; photo_url: string | null; deleted_at?: string | null; delete_reason?: string | null; doc_national_id_url?: string | null; doc_certificate_url?: string | null; doc_background_url?: string | null; doc_skill_card_url?: string | null; doc_extra_url?: string | null; doc_commitment_url?: string | null; bg_status?: string; bg_reference?: string | null; bg_issued_at?: string | null; bg_expires_at?: string | null; bg_note?: string | null; };
+type Technician = { id: string; full_name: string; phone: string; city: string; specialty: string; national_id: string; experience: string; is_approved: boolean; created_at: string; photo_url: string | null; deleted_at?: string | null; delete_reason?: string | null; doc_national_id_url?: string | null; doc_certificate_url?: string | null; doc_background_url?: string | null; doc_skill_card_url?: string | null; doc_extra_url?: string | null; doc_commitment_url?: string | null; bg_status?: string; bg_reference?: string | null; bg_issued_at?: string | null; bg_expires_at?: string | null; bg_note?: string | null; max_active_jobs?: number | null; };
 type ServiceRequest = { id: string; issue_type: string; description: string; address: string; phone: string; status: string; created_at: string; technician_id: string | null; };
 
 const statusMap: Record<string, string> = {
@@ -125,6 +126,8 @@ export default function AdminPanel() {
   const [delMsg, setDelMsg] = useState('');
   const [editForm, setEditForm] = useState({ full_name: '', phone: '', city: '', specialty: '', national_id: '', experience: '' });
   const [editErr, setEditErr] = useState('');
+  const [editMaxJobs, setEditMaxJobs] = useState('');
+  const [addTechOpen, setAddTechOpen] = useState(false);
   const [editBusy, setEditBusy] = useState(false);
   const [bgForm, setBgForm] = useState({ status: 'none', reference: '', issued: '', expires: '', note: '' });
   const [bgMsg, setBgMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -250,6 +253,7 @@ export default function AdminPanel() {
   function openEditTech(t: Technician) {
     setEditTech(t);
     setEditErr('');
+    setEditMaxJobs(t.max_active_jobs ? String(t.max_active_jobs) : '');
     setBgMsg(null);
     setBgForm({ status: t.bg_status || 'none', reference: t.bg_reference || '', issued: t.bg_issued_at || '', expires: t.bg_expires_at || '', note: t.bg_note || '' });
     setEditForm({
@@ -267,12 +271,24 @@ export default function AdminPanel() {
       full_name: f.full_name.trim(), phone: f.phone.trim(), city: f.city.trim(),
       specialty: f.specialty, national_id: f.national_id.trim(), experience: f.experience.trim(),
     };
+    const mj = editMaxJobs.trim() === '' ? null : parseInt(editMaxJobs, 10);
+    if (mj !== null && (!Number.isInteger(mj) || mj < 1 || mj > 10)) { setEditBusy(false); setEditErr('حداکثر کار هم‌زمان باید بین ۱ تا ۱۰ یا خالی باشد'); return; }
     const res = await supabase.from('technicians').update(patch).eq('id', editTech.id).select('id');
-    setEditBusy(false);
     if (res.error || !res.data || res.data.length === 0) {
+      setEditBusy(false);
       setEditErr('ذخیره انجام نشد: ' + (res.error?.message || 'دسترسی لازم وجود ندارد'));
       return;
     }
+    if (mj !== (editTech.max_active_jobs ?? null)) {
+      const mr = await supabase.rpc('admin_set_technician_max_jobs', { p_id: editTech.id, p_value: mj });
+      if (mr.error) {
+        setEditBusy(false);
+        setEditErr('مشخصات ذخیره شد ولی سقف کار هم‌زمان نه: ' + (/admin_set_technician_max_jobs/.test(mr.error.message) ? 'ابتدا فایل 24_stage20_technician_max_jobs_override.sql را اجرا کنید' : mr.error.message));
+        fetchData();
+        return;
+      }
+    }
+    setEditBusy(false);
     setEditTech(null);
     fetchData();
   }
@@ -540,6 +556,12 @@ export default function AdminPanel() {
                 <span style={{fontSize:"13px", color:"#6b7280", alignSelf:"center"}}>
                   {filteredTechnicians.length} نتیجه
                 </span>
+                {can(myPerms.perms, 'technicians', 'create') && (
+                  <button onClick={() => setAddTechOpen(true)}
+                    style={{marginRight:"auto", background:"#16a34a", color:"white", border:"none", borderRadius:"6px", padding:"6px 14px", cursor:"pointer", fontSize:"13px"}}>
+                    + افزودن تکنسین
+                  </button>
+                )}
               </div>
 
               <table style={{width:"100%", borderCollapse:"collapse", textAlign:"right"}}>
@@ -779,6 +801,9 @@ export default function AdminPanel() {
           </Field>
           <Field label="کد ملی"><input value={editForm.national_id} onChange={e => setEditForm({ ...editForm, national_id: e.target.value.replace(/\D/g, '').slice(0, 10) })} style={{ ...inputStyle, direction: 'ltr' }} /></Field>
           <Field label="سابقه / توضیحات"><textarea rows={3} value={editForm.experience} onChange={e => setEditForm({ ...editForm, experience: e.target.value })} style={inputStyle} /></Field>
+          <Field label="حداکثر کار هم‌زمان (خالی = مقدار کلی در «سیاست‌ها و تنظیمات»)">
+            <input type="number" min={1} max={10} value={editMaxJobs} onChange={e => setEditMaxJobs(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))} placeholder="پیش‌فرض کلی" style={{ ...inputStyle, direction: 'ltr', maxWidth: 160 }} />
+          </Field>
           <div style={{ border: '1px solid #bfdbfe', borderRadius: 10, padding: 12, marginTop: 14 }}>
             <b style={{ fontSize: 13, color: '#1e3a8a' }}>تأییدیه انتظامی (گواهی عدم سوءپیشینه)</b>
             <div style={{ fontSize: 12, margin: '8px 0', lineHeight: 2 }}>
@@ -815,6 +840,7 @@ export default function AdminPanel() {
           </div>
         </Modal>
       )}
+      {addTechOpen && <AddTechnicianModal onClose={() => setAddTechOpen(false)} onDone={() => { setAddTechOpen(false); fetchData(); }} />}
     </main>
   );
 }
