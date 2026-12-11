@@ -180,6 +180,10 @@ export default function Navbar() {
             <Link href="/my-requests" style={tabStyle}>درخواست‌های من</Link>
           ) : null}
 
+          {user ? (
+            <Link href="/purchase-history" style={tabStyle}>سوابق خرید</Link>
+          ) : null}
+
           {!isSeller ? (
             <Link href="/seller/register" style={tabStyle}>فروشنده شو</Link>
           ) : (

@@ -144,6 +144,9 @@ export default function MyRequestsPage() {
         {/* سفارشات فروشگاه */}
         {activeTab === 'orders' && (
           <div>
+            <a href="/purchase-history" style={{display:"block", background:"#eef2ff", color:"#3730a3", borderRadius:"10px", padding:"10px 14px", marginBottom:"12px", fontSize:"13px", textDecoration:"none"}}>
+              سوابق کامل خرید (تاریخ، کالاها، وضعیت پرداخت) ←
+            </a>
             {orders.length === 0 ? (
               <div style={{background:"white", borderRadius:"16px", padding:"32px", textAlign:"center", color:"#9ca3af"}}>
                 {strings.no_data_orders}

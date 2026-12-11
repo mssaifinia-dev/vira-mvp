@@ -32,12 +32,14 @@ export async function POST(req: NextRequest) {
       .in('id', orderIds)
       .eq('user_id', u.user.id);
     if (oErr || !orders || orders.length !== orderIds.length) {
+      if (oErr) console.error('payment/request: orders lookup failed', oErr.message);
       return NextResponse.json({ error: 'سفارش یافت نشد' }, { status: 404 });
     }
     if (orders.some((o) => o.payment_method !== 'online' || o.status !== 'pending' || o.payment_status === 'paid')) {
       return NextResponse.json({ error: 'این سفارش قابل پرداخت آنلاین نیست یا قبلاً پرداخت شده است' }, { status: 400 });
     }
 
+    // مبلغ فقط از دیتابیس
     const amountToman = orders.reduce((sum, o) => sum + Number(o.total_price), 0);
     if (!Number.isFinite(amountToman) || amountToman <= 0) {
       return NextResponse.json({ error: 'مبلغ سفارش نامعتبر است' }, { status: 400 });
@@ -55,14 +57,24 @@ export async function POST(req: NextRequest) {
 
     if (zr.data && zr.data.code === 100 && zr.startUrl) {
       const authority = String(zr.data.authority);
-      const upd = await supabaseAdmin.from('orders').update({ payment_authority: authority }).in('id', orderIds).eq('user_id', u.user.id);
-      if (upd.error) return NextResponse.json({ error: 'ثبت اطلاعات پرداخت ناموفق بود' }, { status: 500 });
+      // Authority باید روی «همه»ی سفارش‌ها ثبت شود؛ اگر حتی یکی ثبت نشود، بازگشت از درگاه سفارش را پیدا نمی‌کند
+      const upd = await supabaseAdmin
+        .from('orders')
+        .update({ payment_authority: authority })
+        .in('id', orderIds)
+        .eq('user_id', u.user.id)
+        .select('id');
+      if (upd.error || !upd.data || upd.data.length !== orderIds.length) {
+        console.error('payment/request: authority not saved for all orders', upd.error ? upd.error.message : `updated ${upd.data ? upd.data.length : 0} of ${orderIds.length}`);
+        return NextResponse.json({ error: 'ثبت اطلاعات پرداخت ناموفق بود؛ لطفاً دوباره تلاش کنید' }, { status: 500 });
+      }
       return NextResponse.json({ url: zr.startUrl });
     }
 
     const errorMessage = (zr.errors && zr.errors.message) || 'خطا در اتصال به درگاه پرداخت';
     return NextResponse.json({ error: errorMessage }, { status: 400 });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'خطای سرور' }, { status: 500 });
+    console.error('payment/request failed', err && err.message);
+    return NextResponse.json({ error: 'خطای سرور' }, { status: 500 });
   }
 }

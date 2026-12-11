@@ -12,7 +12,7 @@ import { key as normKey } from '@/lib/importCore';
 
 type Seller = { id: string; shop_name: string; phone: string; city: string; is_approved: boolean; };
 type Product = { id: string; name: string; category: string; price: number; stock: number; };
-type Order = { id: string; full_name: string; phone: string; quantity: number; total_price: number; status: string; created_at: string; payment_method: string; };
+type Order = { id: string; full_name: string; phone: string; quantity: number; total_price: number; status: string; created_at: string; payment_method: string; payment_status?: string | null; };
 type Technician = { id: string; full_name: string; phone: string; city: string; specialty: string; national_id: string; experience: string; is_approved: boolean; created_at: string; photo_url: string | null; deleted_at?: string | null; delete_reason?: string | null; doc_national_id_url?: string | null; doc_certificate_url?: string | null; doc_background_url?: string | null; doc_skill_card_url?: string | null; doc_extra_url?: string | null; doc_commitment_url?: string | null; bg_status?: string; bg_reference?: string | null; bg_issued_at?: string | null; bg_expires_at?: string | null; bg_note?: string | null; };
 type ServiceRequest = { id: string; issue_type: string; description: string; address: string; phone: string; status: string; created_at: string; technician_id: string | null; };
 
@@ -489,6 +489,11 @@ export default function AdminPanel() {
                         background: o.payment_method === 'cash_on_delivery' ? "#fef3c7" : "#dbeafe",
                         color: o.payment_method === 'cash_on_delivery' ? "#d97706" : "#1d4ed8"}}>
                         {o.payment_method === 'cash_on_delivery' ? 'در محل' : 'آنلاین'}
+                      </span>
+                      <span style={{marginRight:"6px", padding:"4px 8px", borderRadius:"6px", fontSize:"12px", fontWeight:"bold",
+                        background: o.payment_status === 'paid' ? "#d1fae5" : o.payment_status === 'failed' ? "#fee2e2" : "#fef3c7",
+                        color: o.payment_status === 'paid' ? "#065f46" : o.payment_status === 'failed' ? "#b91c1c" : "#d97706"}}>
+                        {o.payment_status === 'paid' ? 'پرداخت‌شده' : o.payment_status === 'failed' ? 'ناموفق' : 'در انتظار'}
                       </span>
                     </td>
                     <td style={{padding:"12px"}}>
