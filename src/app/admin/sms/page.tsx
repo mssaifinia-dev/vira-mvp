@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useMyPerms } from '@/lib/useMyPerms';
 import { badge, btn, fmtDate, inputStyle, useToast } from '@/components/admin/ui';
+import SmsTemplateOverrides from '@/components/admin/SmsTemplateOverrides';
+import NotificationCleanup from '@/components/admin/NotificationCleanup';
 
 const EVENTS: { key: string; label: string; hint?: string }[] = [
   { key: 'request_created', label: 'ثبت درخواست تکنسین (به مشتری)' },
@@ -213,6 +215,8 @@ export default function AdminSmsPage() {
             </div>
           </>
         )}
+        <SmsTemplateOverrides onToast={toast.show} />
+        <NotificationCleanup onToast={toast.show} />
       </div>
     </main>
   );

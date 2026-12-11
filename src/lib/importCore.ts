@@ -70,7 +70,7 @@ export const COLUMNS: Record<ImportKind, ColumnDef[]> = {
     { field: 'full_name', title: 'نام و نام خانوادگی', aliases: ['نام', 'نام تکنسین', 'full_name', 'name'], required: true, example: 'علی رضایی', help: 'الزامی' },
     { field: 'phone', title: 'موبایل', aliases: ['شماره موبایل', 'تلفن همراه', 'همراه', 'phone', 'mobile'], required: true, example: '09121234567', help: 'الزامی؛ همان شماره‌ای که تکنسین با آن وارد می‌شود' },
     { field: 'city', title: 'شهر', aliases: ['city'], required: true, example: 'تهران', help: 'الزامی' },
-    { field: 'specialty', title: 'تخصص', aliases: ['تخصص اصلی', 'specialty'], required: true, example: 'رفع خرابی تلفن مسی', help: 'یکی از: ' + Object.values(SPECIALTIES).join(' / ') },
+    { field: 'specialty', title: 'تخصص', aliases: ['تخصص اصلی', 'specialty'], required: true, example: 'رفع خرابی تلفن مسی', help: 'یک یا چند مورد (با ، جدا کنید) از: ' + Object.values(SPECIALTIES).join(' / ') },
     { field: 'national_id', title: 'کد ملی', aliases: ['national_id', 'کدملی'], example: '0012345678', help: 'اختیاری' },
     { field: 'experience', title: 'توضیحات', aliases: ['سابقه', 'توضیح', 'experience'], example: '۵ سال سابقه', help: 'اختیاری' },
     { field: 'centers', title: 'مراکز', aliases: ['مرکز', 'مراکز مخابراتی', 'مرکز مخابراتی', 'centers', 'center'], example: 'مرکز ولیعصر', help: 'نام مرکز(ها) دقیقاً مثل ثبت‌شده در سامانه؛ چند مرکز را با ، جدا کنید' },

@@ -3,7 +3,8 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { supabase } from '@/lib/supabase';
 import { adminFetch } from '@/lib/adminRpc';
-import { SPECIALTIES, normPhone } from '@/lib/importCore';
+import { normPhone } from '@/lib/importCore';
+import { useSpecialties } from '@/lib/specialties';
 import { Modal, Field, inputStyle, btn } from '@/components/admin/ui';
 
 /**
@@ -16,11 +17,14 @@ type Cat = { id: string; name: string };
 type Result = { status: 'ok' | 'updated' | 'skipped' | 'error'; message: string };
 
 export default function AddTechnicianModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ full_name: '', phone: '', city: 'تهران', specialty: Object.keys(SPECIALTIES)[0], national_id: '', experience: '', streets: '' });
+  const [f, setF] = useState({ full_name: '', phone: '', city: 'تهران', national_id: '', experience: '', streets: '' });
   const [centers, setCenters] = useState<Center[]>([]);
   const [cats, setCats] = useState<Cat[]>([]);
   const [selCenters, setSelCenters] = useState<string[]>([]);
   const [selCats, setSelCats] = useState<string[]>([]);
+  const spec = useSpecialties();
+  const activeSpecs = spec.list.filter((x) => x.is_active);
+  const [selSpecs, setSelSpecs] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [check, setCheck] = useState<Result | null>(null);
@@ -46,7 +50,7 @@ export default function AddTechnicianModal({ onClose, onDone }: { onClose: () =>
     return {
       n: 1,
       data: {
-        full_name: f.full_name.trim(), phone: f.phone.trim(), city: f.city.trim(), specialty: SPECIALTIES[f.specialty] || f.specialty,
+        full_name: f.full_name.trim(), phone: f.phone.trim(), city: f.city.trim(), specialty: selSpecs.map((k) => spec.labelOf(k)).join('، '),
         national_id: f.national_id.trim(), experience: f.experience.trim(),
         centers: selCenters.join('، '), streets: selCenters.length === 1 ? f.streets.trim() : '', services: selCats.join('، '),
       },
@@ -57,6 +61,7 @@ export default function AddTechnicianModal({ onClose, onDone }: { onClose: () =>
     setErr('');
     if (!f.full_name.trim() || !f.city.trim()) { setErr('نام و شهر الزامی است'); return; }
     if (!normPhone(f.phone)) { setErr('شماره موبایل باید ۱۱ رقم و با 09 شروع شود'); return; }
+    if (selSpecs.length === 0) { setErr('حداقل یک تخصص انتخاب کنید'); return; }
     if (selCenters.length === 0) { setErr('حداقل یک مرکز انتخاب کنید (تکنسین بدون محدوده هیچ درخواستی نمی‌بیند)'); return; }
     setBusy(true);
     const r = await adminFetch('/api/admin/import', {
@@ -87,18 +92,16 @@ export default function AddTechnicianModal({ onClose, onDone }: { onClose: () =>
       </Field>
       <div style={{ display: 'flex', gap: 10 }}>
         <div style={{ flex: 1 }}><Field label="شهر *"><input value={f.city} onChange={(e) => set('city', e.target.value)} style={inputStyle} /></Field></div>
-        <div style={{ flex: 1 }}>
-          <Field label="تخصص *">
-            <select value={f.specialty} onChange={(e) => set('specialty', e.target.value)} style={inputStyle}>
-              {Object.entries(SPECIALTIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </Field>
-        </div>
       </div>
       <div style={{ display: 'flex', gap: 10 }}>
         <div style={{ flex: 1 }}><Field label="کد ملی"><input value={f.national_id} onChange={(e) => set('national_id', e.target.value.replace(/\D/g, '').slice(0, 10))} style={{ ...inputStyle, direction: 'ltr' }} /></Field></div>
         <div style={{ flex: 1 }}><Field label="توضیحات"><input value={f.experience} onChange={(e) => set('experience', e.target.value)} style={inputStyle} /></Field></div>
       </div>
+      <Field label={'تخصص‌ها * (' + selSpecs.length + ' انتخاب؛ می‌توانید چند مورد بزنید)'}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {activeSpecs.map((x) => <button type="button" key={x.key} onClick={() => toggle(selSpecs, setSelSpecs, x.key)} style={chip(selSpecs.includes(x.key))}>{x.label}</button>)}
+        </div>
+      </Field>
       <Field label={'مراکز * (' + selCenters.length + ' انتخاب)'}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 130, overflowY: 'auto' }}>
           {centers.length === 0 && <span style={{ fontSize: 12, color: '#6b7280' }}>مرکزی ثبت نشده است</span>}

@@ -102,6 +102,27 @@ async function createStreet(center_id: string, name: string, ref: Ref): Promise<
 
 type Out = { status: RowResult['status']; message: string };
 
+// تخصص‌ها: فهرست پیش‌فرض + تخصص‌هایی که ادمین از /admin/specialties افزوده است
+async function resolveSpecialties(raw: string): Promise<{ keys: string[]; bad: string[] }> {
+  let extra: { key: string; label: string }[] = [];
+  try {
+    const r = await supabaseAdmin.from('technician_specialties').select('key, label');
+    if (!r.error && r.data) extra = r.data as any;
+  } catch { /* جدول هنوز ساخته نشده */ }
+  const keys: string[] = [];
+  const bad: string[] = [];
+  for (const part of splitList(raw)) {
+    let k = specialtyKey(part);
+    if (!k) {
+      const kk = key(part);
+      const hit = extra.find((x) => key(x.key) === kk || key(x.label) === kk);
+      k = hit ? hit.key : null;
+    }
+    if (k) { if (!keys.includes(k)) keys.push(k); } else bad.push(part);
+  }
+  return { keys, bad };
+}
+
 // ================= تکنسین =================
 async function doTechnician(c: Record<string, string>, ref: Ref, opts: { create_missing_streets?: boolean; all_services_if_empty?: boolean }, dry: boolean): Promise<Out> {
   const errors: string[] = [];
@@ -109,8 +130,12 @@ async function doTechnician(c: Record<string, string>, ref: Ref, opts: { create_
   if (!c.city) errors.push('شهر خالی است');
   const phone = normPhone(c.phone);
   if (!phone) errors.push('موبایل نامعتبر است');
-  const spec = specialtyKey(c.specialty);
-  if (!spec) errors.push(c.specialty ? 'تخصص «' + c.specialty + '» شناخته نشد' : 'تخصص خالی است');
+  const specRes = await resolveSpecialties(c.specialty || '');
+  if (!c.specialty) errors.push('تخصص خالی است');
+  specRes.bad.forEach((b) => errors.push('تخصص «' + b + '» شناخته نشد'));
+  const spec = specRes.keys[0] || '';
+  // چند تخصص: ستون specialties (بعد از SQL 25)؛ برای یک تخصص ستون قدیمی کافی است
+  const multi: Record<string, unknown> = specRes.keys.length > 1 ? { specialties: specRes.keys } : {};
 
   const centers = resolveCenters(splitList(c.centers), ref, errors);
 
@@ -151,14 +176,14 @@ async function doTechnician(c: Record<string, string>, ref: Ref, opts: { create_
   let techId: string;
   if (existing) {
     techId = existing.id;
-    const patch: Record<string, unknown> = { full_name: c.full_name, phone, city: c.city, specialty: spec };
+    const patch: Record<string, unknown> = { full_name: c.full_name, phone, city: c.city, specialty: spec, ...multi };
     if (c.national_id) patch.national_id = c.national_id;
     if (c.experience) patch.experience = c.experience;
     const up = await supabaseAdmin.from('technicians').update(patch).eq('id', techId);
     if (up.error) return { status: 'error', message: 'به‌روزرسانی ناموفق: ' + up.error.message };
   } else {
     const ins = await supabaseAdmin.from('technicians').insert({
-      user_id: user.id, full_name: c.full_name, phone, city: c.city, specialty: spec,
+      user_id: user.id, full_name: c.full_name, phone, city: c.city, specialty: spec, ...multi,
       national_id: c.national_id || '', experience: c.experience || '', is_approved: true,
     }).select('id').single();
     if (ins.error || !ins.data) return { status: 'error', message: 'ثبت تکنسین ناموفق: ' + (ins.error ? ins.error.message : '') };

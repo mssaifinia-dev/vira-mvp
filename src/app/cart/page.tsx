@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/lib/strings';
+import PastPurchases from '@/components/PastPurchases';
 
 type CartItem = {
   id: string;
@@ -211,6 +212,7 @@ export default function CartPage() {
           >
             {strings.continue_shopping}
           </button>
+          <a href="/purchase-history" style={{display:"block", marginTop:"14px", color:"#1e3a8a", fontSize:"14px"}}>سوابق خرید من ←</a>
         </div>
       </main>
     );
@@ -382,6 +384,8 @@ export default function CartPage() {
             </div>
           </div>
         )}
+
+        <PastPurchases onCartChanged={fetchCart} />
       </div>
     </main>
   );

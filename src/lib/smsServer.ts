@@ -12,6 +12,8 @@
  * ارسال با الگو (LOOKUP) از خطوط خدماتی کاوه‌نگار انجام می‌شود و خط اختصاصی نمی‌خواهد.
  */
 
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
+
 export type SmsResult = { ok: boolean; providerId?: string; error?: string; permanent?: boolean };
 
 // خطاهایی که تکرارشان فایده ندارد (شماره/خط/قالب نامعتبر)
@@ -37,6 +39,20 @@ export async function kavenegarCall(endpoint: string, params: URLSearchParams): 
 }
 
 type Category = 'SERVICE' | 'ORDER' | 'ACCOUNT';
+
+// نام الگوهای تغییرداده‌شده توسط ادمین (sms_settings.template_overrides؛ از /admin/sms) با کش کوتاه
+let ovCache: { v: Record<string, string>; t: number } | null = null;
+async function templateOverrides(): Promise<Record<string, string>> {
+  if (ovCache && Date.now() - ovCache.t < 60 * 1000) return ovCache.v;
+  let v: Record<string, string> = {};
+  try {
+    const r = await supabaseAdmin.from('sms_settings').select('template_overrides').eq('id', 1).maybeSingle();
+    const o: any = r.data ? (r.data as any).template_overrides : null;
+    if (o && typeof o === 'object') v = o;
+  } catch { /* ستون هنوز ساخته نشده */ }
+  ovCache = { v, t: Date.now() };
+  return v;
+}
 
 // الگوهای مشخص: رویداد → نام الگو و متغیرها (فقط %token و %token2؛ بدون فاصله)
 type Spec = { template: string; params: { param: 'token' | 'token2'; field: string }[] };
@@ -79,13 +95,14 @@ function toToken10(message: string): string {
 export async function sendNotifySms(phone: string, message: string, event?: string, tokens?: Record<string, string> | null): Promise<SmsResult> {
   const params = new URLSearchParams();
   params.append('receptor', phone);
+  const ov = await templateOverrides();
   let endpoint: string;
   if (event === 'invoice_confirm_code') {
     // الگوی «کد تأیید فاکتور»: %token = کد، %token2 = مبلغ (بدون فاصله و جداکننده)
     const m = message.match(/([0-9]{6})[^0-9]+([0-9]+)\s*تومان/);
     if (!m) return { ok: false, error: 'قالب پیام کد تأیید نامعتبر است', permanent: true };
     endpoint = 'verify/lookup.json';
-    params.append('template', process.env.KAVENEGAR_TPL_CONFIRM || 'vira-confirm');
+    params.append('template', ov['invoice_confirm_code'] || process.env.KAVENEGAR_TPL_CONFIRM || 'vira-confirm');
     params.append('token', m[1]);
     params.append('token2', m[2]);
   } else if (process.env.KAVENEGAR_SENDER && process.env.KAVENEGAR_USE_PLAIN === '1') {
@@ -99,11 +116,11 @@ export async function sendNotifySms(phone: string, message: string, event?: stri
     const eff = event === 'test' && !tokens ? { name: 'آزمایشی' } : tokens;
     const vals = spec && eff ? spec.params.map((p) => String((eff as Record<string, string>)[p.field] ?? '').trim()) : [];
     if (spec && vals.length === spec.params.length && vals.every((v) => v !== '')) {
-      params.append('template', process.env['KAVENEGAR_TPL_' + spec.template.toUpperCase().replace(/-/g, '_')] || spec.template);
+      params.append('template', (event && ov[event]) || process.env['KAVENEGAR_TPL_' + spec.template.toUpperCase().replace(/-/g, '_')] || spec.template);
       spec.params.forEach((p, i) => params.append(p.param, vals[i].slice(0, 100).replace(/\s+/g, '\u200c')));
     } else {
       // الگوی عمومی (فقط در صورت پشتیبانی حساب از token10)
-      params.append('template', serviceTemplate());
+      params.append('template', ov['service'] || serviceTemplate());
       params.append('token10', toToken10(message));
     }
   }

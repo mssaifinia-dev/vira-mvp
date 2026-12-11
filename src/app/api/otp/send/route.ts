@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { findUserByEmail, loginEmailFor, parseDbTime } from '@/lib/otpCore';
+import { getIntSetting } from '@/lib/settingsServer';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,7 +34,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'این شماره قبلاً ثبت‌نام کرده است. وارد شوید یا از «کد پیامکی» استفاده کنید' }, { status: 409 });
     }
 
-    // جلوگیری از ارسال پشت‌سرهم (حداقل ۶۰ ثانیه بین دو کد)
+    // فاصله‌ی دو ارسال و اعتبار کد از «سیاست‌ها و تنظیمات» ادمین خوانده می‌شود (پیش‌فرض ۶۰ و ۱۲۰ ثانیه)
+    const resendSec = Math.max(0, await getIntSetting('otp_resend_seconds', 60));
+    const expirySec = Math.max(30, await getIntSetting('otp_expiry_seconds', 120));
+    // جلوگیری از ارسال پشت‌سرهم
     const last = await supabaseAdmin
       .from('otp_codes')
       .select('created_at')
@@ -41,12 +45,12 @@ export async function POST(req: NextRequest) {
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (last.data && last.data.created_at && Date.now() - parseDbTime(last.data.created_at) < 60 * 1000) {
-      return NextResponse.json({ error: 'کد قبلی تازه ارسال شده است؛ یک دقیقه بعد دوباره تلاش کنید' }, { status: 429 });
+    if (last.data && last.data.created_at && Date.now() - parseDbTime(last.data.created_at) < resendSec * 1000) {
+      return NextResponse.json({ error: 'کد قبلی تازه ارسال شده است؛ ' + (resendSec >= 60 ? Math.ceil(resendSec / 60) + ' دقیقه' : resendSec + ' ثانیه') + ' بعد دوباره تلاش کنید' }, { status: 429 });
     }
 
     const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = new Date(Date.now() + 2 * 60 * 1000);
+    const expiresAt = new Date(Date.now() + expirySec * 1000);
 
     const ins = await supabaseAdmin
       .from('otp_codes')

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { adminRpc } from '@/lib/adminRpc';
+import { useMyPerms } from '@/lib/useMyPerms';
 import {
   AuditTimeline,
   Field,
@@ -60,6 +61,40 @@ export default function AdminCustomersPage() {
   const [archiveTarget, setArchiveTarget] = useState<Customer | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<Customer | null>(null);
   const [purgeTarget, setPurgeTarget] = useState<Customer | null>(null);
+  const myPerms = useMyPerms();
+  const isSuper = !!myPerms.perms?.super;
+  const [sel, setSel] = useState<string[]>([]);
+  const [purgeIds, setPurgeIds] = useState<string[] | null>(null);
+  const [pgAccount, setPgAccount] = useState(false);
+  const [pgActivity, setPgActivity] = useState(false);
+  const [pgReason, setPgReason] = useState('');
+  const [pgBusy, setPgBusy] = useState(false);
+  const [pgMsg, setPgMsg] = useState('');
+
+  async function confirmPurge() {
+    if (!purgeIds) return;
+    if (!pgReason.trim()) { setPgMsg('ثبت دلیل حذف الزامی است'); return; }
+    setPgBusy(true); setPgMsg('');
+    const r = await supabase.rpc('admin_purge_customers', { p_ids: purgeIds, p_delete_account: pgAccount, p_delete_activity: pgActivity, p_reason: pgReason.trim() });
+    setPgBusy(false);
+    if (r.error) {
+      setPgMsg(/admin_purge_customers/.test(r.error.message) ? 'ابتدا فایل SQL شماره‌ی ۲۳ را اجرا کنید' : r.error.message);
+      return;
+    }
+    const d: any = r.data || {};
+    const fails = ((d.results as any[]) || []).filter((x) => !x.ok);
+    const notes = ((d.results as any[]) || []).filter((x) => x.ok && x.message);
+    setSel([]);
+    fetchCustomers();
+    if (fails.length === 0) {
+      setPurgeIds(null); setPgReason('');
+      toast.show('ok', Number(d.ok_count || 0) + ' مشتری حذف شد' + (Number(d.accounts_deleted || 0) ? ' و ' + d.accounts_deleted + ' حساب کاربری پاک شد' : '') + (notes.length ? ' (' + notes[0].message + ')' : '') + '.');
+    } else {
+      setPurgeIds(fails.map((x) => x.id));
+      setPgMsg(Number(d.ok_count || 0) + ' مورد حذف شد؛ ' + fails.length + ' مورد انجام نشد: ' + fails[0].message);
+    }
+  }
+  function openPurge(ids: string[]) { setPurgeIds(ids); setPgAccount(false); setPgActivity(false); setPgReason(''); setPgMsg(''); }
 
   const [detail, setDetail] = useState<Customer | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
@@ -267,26 +302,56 @@ export default function AdminCustomersPage() {
           {filtered.length} مشتری یافت شد
         </div>
 
+        {isSuper && sel.length > 0 && (
+          <div style={{ background: '#fee2e2', borderRadius: 12, padding: '10px 14px', marginBottom: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 14, color: '#991b1b', fontWeight: 'bold' }}>{sel.length.toLocaleString('fa-IR')} مشتری انتخاب شده</span>
+            <button onClick={() => openPurge(sel)} style={{ ...btn('#dc2626'), padding: '6px 14px', fontSize: 13 }}>حذف قطعی انتخاب‌شده‌ها</button>
+            <button onClick={() => setSel([])} style={{ ...btn('#e5e7eb', '#374151'), padding: '6px 14px', fontSize: 13 }}>لغو انتخاب</button>
+          </div>
+        )}
+
         <div style={{ background: 'white', borderRadius: 12, overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', minWidth: 760 }}>
             <thead style={{ background: '#1e3a8a', color: 'white' }}>
               <tr>
+                {isSuper && (
+                  <th style={th}>
+                    <input type="checkbox" aria-label="انتخاب همه"
+                      checked={filtered.length > 0 && filtered.every((c) => sel.includes(c.id))}
+                      onChange={(e) => setSel(e.target.checked ? filtered.map((c) => c.id) : [])} />
+                  </th>
+                )}
+                <th style={th}>عملیات</th>
                 <th style={th}>نام</th>
                 <th style={th}>موبایل</th>
                 <th style={th}>وضعیت</th>
                 <th style={th}>تعداد سفارش</th>
                 <th style={th}>جمع خرید</th>
                 <th style={th}>آخرین خرید</th>
-                <th style={th}>عملیات</th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={7} style={{ padding: 32, textAlign: 'center', color: '#9ca3af' }}>مشتری‌ای یافت نشد</td></tr>
+                <tr><td colSpan={8} style={{ padding: 32, textAlign: 'center', color: '#9ca3af' }}>مشتری‌ای یافت نشد</td></tr>
               ) : filtered.map((c) => {
                 const archived = !!c.deleted_at;
                 return (
                   <tr key={c.id} style={{ borderBottom: '1px solid #f3f4f6', opacity: archived ? 0.7 : 1 }}>
+                    {isSuper && (
+                      <td style={td}>
+                        <input type="checkbox" aria-label="انتخاب" checked={sel.includes(c.id)}
+                          onChange={() => setSel((cur) => cur.includes(c.id) ? cur.filter((x) => x !== c.id) : [...cur, c.id])} />
+                      </td>
+                    )}
+                    <td style={td}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button onClick={() => openDetail(c)} style={btn('#e0e7ff', '#1e3a8a')}>سوابق</button>
+                        {!archived && <button onClick={() => openEdit(c)} style={btn('#dbeafe', '#1d4ed8')}>ویرایش</button>}
+                        {!archived && <button onClick={() => setArchiveTarget(c)} style={btn('#fee2e2', '#dc2626')}>بایگانی</button>}
+                        {archived && <button onClick={() => setRestoreTarget(c)} style={btn('#16a34a')}>بازیابی</button>}
+                        {isSuper && <button onClick={() => openPurge([c.id])} style={btn('#7f1d1d')}>حذف قطعی</button>}
+                      </div>
+                    </td>
                     <td style={{ ...td, fontWeight: 'bold' }}>{c.full_name || '—'}</td>
                     <td style={{ ...td, color: '#6b7280' }}>{c.phone || '—'}</td>
                     <td style={td}>
@@ -296,15 +361,6 @@ export default function AdminCustomersPage() {
                     <td style={td}>{(c.total_orders || 0).toLocaleString('fa-IR')}</td>
                     <td style={{ ...td, color: '#16a34a', fontWeight: 'bold' }}>{(c.total_spent || 0).toLocaleString('fa-IR')} تومان</td>
                     <td style={{ ...td, color: '#6b7280', fontSize: 13 }}>{c.last_order_at ? new Date(c.last_order_at).toLocaleDateString('fa-IR') : '—'}</td>
-                    <td style={td}>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        <button onClick={() => openDetail(c)} style={btn('#e0e7ff', '#1e3a8a')}>سوابق</button>
-                        {!archived && <button onClick={() => openEdit(c)} style={btn('#dbeafe', '#1d4ed8')}>ویرایش</button>}
-                        {!archived && <button onClick={() => setArchiveTarget(c)} style={btn('#fee2e2', '#dc2626')}>بایگانی</button>}
-                        {archived && <button onClick={() => setRestoreTarget(c)} style={btn('#16a34a')}>بازیابی</button>}
-                        {archived && !c.user_id && <button onClick={() => setPurgeTarget(c)} style={btn('#7f1d1d')}>حذف قطعی</button>}
-                      </div>
-                    </td>
                   </tr>
                 );
               })}
@@ -399,6 +455,27 @@ export default function AdminCustomersPage() {
           onConfirm={() => doRestore(restoreTarget)}
           onClose={() => setRestoreTarget(null)}
         />
+      )}
+      {purgeIds && (
+        <Modal title={purgeIds.length > 1 ? 'حذف قطعی ' + purgeIds.length.toLocaleString('fa-IR') + ' مشتری' : 'حذف قطعی مشتری'} onClose={() => !pgBusy && setPurgeIds(null)} width={520}>
+          <div style={{ background: '#fee2e2', color: '#991b1b', borderRadius: 10, padding: 12, fontSize: 13, lineHeight: 1.9 }}>
+            این کار برگشت‌پذیر نیست. نسخه‌ی کامل پرونده‌ی مشتری قبل از حذف در «تاریخچه تغییرات» ثبت می‌شود.
+          </div>
+          <Field label="دلیل حذف *"><textarea rows={3} value={pgReason} onChange={(e) => { setPgReason(e.target.value); setPgMsg(''); }} style={inputStyle} /></Field>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, marginTop: 12, cursor: 'pointer', lineHeight: 1.8 }}>
+            <input type="checkbox" checked={pgActivity} onChange={(e) => setPgActivity(e.target.checked)} style={{ marginTop: 6 }} />
+            سوابق او (درخواست‌های خدمات و سفارش‌های فروشگاه) هم حذف شود
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, marginTop: 6, cursor: 'pointer', lineHeight: 1.8 }}>
+            <input type="checkbox" checked={pgAccount} onChange={(e) => setPgAccount(e.target.checked)} style={{ marginTop: 6 }} />
+            حساب کاربری (ورود به سایت) هم پاک شود — فقط اگر نقش یا سابقه‌ی دیگری نداشته باشد
+          </label>
+          {pgMsg && <p style={{ color: '#dc2626', fontSize: 13, marginTop: 10 }}>{pgMsg}</p>}
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+            <button onClick={() => setPurgeIds(null)} disabled={pgBusy} style={{ ...btn('#e5e7eb', '#374151'), padding: '8px 18px', fontSize: 13 }}>انصراف</button>
+            <button onClick={confirmPurge} disabled={pgBusy} style={{ ...btn('#dc2626'), padding: '8px 18px', fontSize: 13, opacity: pgBusy ? 0.6 : 1 }}>{pgBusy ? 'در حال حذف...' : 'حذف قطعی'}</button>
+          </div>
+        </Modal>
       )}
       {purgeTarget && (
         <ReasonModal

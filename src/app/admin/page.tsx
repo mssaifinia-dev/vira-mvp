@@ -10,11 +10,12 @@ import { Modal, Field, inputStyle, btn as uiBtn } from '@/components/admin/ui';
 import { openTechDoc } from '@/lib/docUrl';
 import { key as normKey } from '@/lib/importCore';
 import AddTechnicianModal from '@/components/admin/AddTechnicianModal';
+import { useSpecialties, techSpecs } from '@/lib/specialties';
 
 type Seller = { id: string; shop_name: string; phone: string; city: string; is_approved: boolean; };
 type Product = { id: string; name: string; category: string; price: number; stock: number; };
 type Order = { id: string; full_name: string; phone: string; quantity: number; total_price: number; status: string; created_at: string; payment_method: string; payment_status?: string | null; };
-type Technician = { id: string; full_name: string; phone: string; city: string; specialty: string; national_id: string; experience: string; is_approved: boolean; created_at: string; photo_url: string | null; deleted_at?: string | null; delete_reason?: string | null; doc_national_id_url?: string | null; doc_certificate_url?: string | null; doc_background_url?: string | null; doc_skill_card_url?: string | null; doc_extra_url?: string | null; doc_commitment_url?: string | null; bg_status?: string; bg_reference?: string | null; bg_issued_at?: string | null; bg_expires_at?: string | null; bg_note?: string | null; max_active_jobs?: number | null; };
+type Technician = { id: string; full_name: string; phone: string; city: string; specialty: string; national_id: string; experience: string; is_approved: boolean; created_at: string; photo_url: string | null; deleted_at?: string | null; delete_reason?: string | null; doc_national_id_url?: string | null; doc_certificate_url?: string | null; doc_background_url?: string | null; doc_skill_card_url?: string | null; doc_extra_url?: string | null; doc_commitment_url?: string | null; bg_status?: string; bg_reference?: string | null; bg_issued_at?: string | null; bg_expires_at?: string | null; bg_note?: string | null; max_active_jobs?: number | null; specialties?: string[] | null; };
 type ServiceRequest = { id: string; issue_type: string; description: string; address: string; phone: string; status: string; created_at: string; technician_id: string | null; };
 
 const statusMap: Record<string, string> = {
@@ -75,6 +76,8 @@ const managementLinks = [
   { href: '/admin/settlement', icon: '🤝', title: 'تقسیم درآمد و ذی‌نفعان (پورسانت، شرکا)', color: '#b45309', module: 'finance' },
   { href: '/admin/ledger', icon: '📒', title: 'دفتر تسویه و آرشیو مالیاتی', color: '#4338ca', module: 'finance' },
   { href: '/admin/payment-split', icon: '⚡', title: 'حالت تسویه پرداخت آنلاین (دستی / خودکار)', color: '#0f766e', module: 'finance' },
+  { href: '/admin?add=technician', icon: '➕', title: 'ثبت تکنسین جدید', color: '#16a34a', module: 'technicians' },
+  { href: '/admin/specialties', icon: '🏷️', title: 'فهرست تخصص‌های تکنسین', color: '#0d9488', module: 'technicians' },
   { href: '/admin/technician-penalties', icon: '⚖️', title: 'عملکرد و امتیاز تکنسین‌ها', color: '#be123c', module: 'technicians' },
   { href: '/admin/admins', icon: '🛡️', title: 'مدیران و سطح دسترسی', color: '#111827', module: 'admins' },
 ];
@@ -82,7 +85,7 @@ const managementLinks = [
 // دسته‌بندی منو و کلیدواژه‌های جست‌وجو (لینک‌هایی که اینجا نیامده باشند خودکار زیر «سایر» می‌روند)
 const LINK_GROUPS: { title: string; icon: string; hrefs: string[] }[] = [
   { title: 'کار روزانه', icon: '⭐', hrefs: ['/admin/requests', '/admin/support', '/admin/sellers', '/admin/customers', '/admin/reports'] },
-  { title: 'تکنسین‌ها و مراکز', icon: '🧰', hrefs: ['/admin/manage-services', '/admin/import', '/admin/technician-penalties', '/admin/ftth-rules'] },
+  { title: 'تکنسین‌ها و مراکز', icon: '🧰', hrefs: ['/admin?add=technician', '/admin/manage-services', '/admin/import', '/admin/specialties', '/admin/technician-penalties', '/admin/ftth-rules'] },
   { title: 'مالی و قیمت‌ها', icon: '💰', hrefs: ['/admin/finance-invoices', '/admin/settlement', '/admin/ledger', '/admin/payment-split', '/admin/finance', '/admin/risk'] },
   { title: 'فروشگاه', icon: '🛒', hrefs: ['/admin/inventory', '/admin/categories', '/admin/discounts', '/admin/advertisements'] },
   { title: 'محتوا و آموزش', icon: '📚', hrefs: ['/admin/about', '/admin/manage-academy', '/admin/manage-ai', '/help'] },
@@ -90,6 +93,8 @@ const LINK_GROUPS: { title: string; icon: string; hrefs: string[] }[] = [
 ];
 const LINK_KEYWORDS: Record<string, string> = {
   '/admin/finance-invoices': 'shopping list فهرست بها قیمت خدمات نرخ فاکتور تأیید مالی پرداخت تکنسین واریز تقاضای وجه',
+  '/admin?add=technician': 'ثبت نام تکنسین جدید افزودن تکنسین فرم دستی تخصص',
+  '/admin/specialties': 'تخصص رشته مهارت فهرست تخصص‌ها افزودن تخصص',
   '/admin/import': 'اکسل excel ورود گروهی تکنسین سرپرست مرکز خیابان منطقه پاک‌سازی منطقه',
   '/admin/manage-services': 'مرکز مخابراتی خیابان خدمت دسته سرپرست محدوده تکنسین',
   '/admin/users-access': 'مسدود ورود کاربر بلاک ورود به جای کاربر تست',
@@ -124,7 +129,9 @@ export default function AdminPanel() {
   const [delForce, setDelForce] = useState(false);
   const [delBusy, setDelBusy] = useState(false);
   const [delMsg, setDelMsg] = useState('');
-  const [editForm, setEditForm] = useState({ full_name: '', phone: '', city: '', specialty: '', national_id: '', experience: '' });
+  const [editForm, setEditForm] = useState({ full_name: '', phone: '', city: '', national_id: '', experience: '' });
+  const [editSpecs, setEditSpecs] = useState<string[]>([]);
+  const spec = useSpecialties();
   const [editErr, setEditErr] = useState('');
   const [editMaxJobs, setEditMaxJobs] = useState('');
   const [addTechOpen, setAddTechOpen] = useState(false);
@@ -140,6 +147,10 @@ export default function AdminPanel() {
   const [techSpecialtyFilter, setTechSpecialtyFilter] = useState('all');
 
   useEffect(() => { checkAdmin(); }, []);
+  useEffect(() => {
+    // کارت «ثبت تکنسین جدید» با /admin?add=technician فرم را باز می‌کند
+    if (new URLSearchParams(window.location.search).get('add') === 'technician') { setActiveTab('technicians'); setAddTechOpen(true); }
+  }, []);
 
   async function checkAdmin() {
     const userRes = await supabase.auth.getUser();
@@ -258,19 +269,23 @@ export default function AdminPanel() {
     setBgForm({ status: t.bg_status || 'none', reference: t.bg_reference || '', issued: t.bg_issued_at || '', expires: t.bg_expires_at || '', note: t.bg_note || '' });
     setEditForm({
       full_name: t.full_name || '', phone: t.phone || '', city: t.city || '',
-      specialty: t.specialty || '', national_id: t.national_id || '', experience: t.experience || '',
+      national_id: t.national_id || '', experience: t.experience || '',
     });
+    setEditSpecs(techSpecs(t));
   }
   async function saveEditTech() {
     if (!editTech) return;
     const f = editForm;
     if (!f.full_name.trim() || !f.city.trim()) { setEditErr('نام و شهر الزامی است'); return; }
     if (!/^09[0-9]{9}$/.test(f.phone.trim())) { setEditErr('شماره موبایل باید 11 رقم و با 09 شروع شود'); return; }
+    if (editSpecs.length === 0) { setEditErr('حداقل یک تخصص انتخاب کنید'); return; }
     setEditBusy(true); setEditErr('');
-    const patch = {
+    const patch: Record<string, unknown> = {
       full_name: f.full_name.trim(), phone: f.phone.trim(), city: f.city.trim(),
-      specialty: f.specialty, national_id: f.national_id.trim(), experience: f.experience.trim(),
+      specialty: editSpecs[0], national_id: f.national_id.trim(), experience: f.experience.trim(),
     };
+    // ستون specialties (بعد از SQL 25) فقط وقتی لازم است که چند تخصص دارد یا قبلاً چند تخصص داشته است
+    if (editSpecs.length > 1 || (editTech.specialties?.length ?? 0) > 1) patch.specialties = editSpecs;
     const mj = editMaxJobs.trim() === '' ? null : parseInt(editMaxJobs, 10);
     if (mj !== null && (!Number.isInteger(mj) || mj < 1 || mj > 10)) { setEditBusy(false); setEditErr('حداکثر کار هم‌زمان باید بین ۱ تا ۱۰ یا خالی باشد'); return; }
     const res = await supabase.from('technicians').update(patch).eq('id', editTech.id).select('id');
@@ -338,11 +353,11 @@ export default function AdminPanel() {
   const currentTab = visibleTabs.some((t) => t.key === activeTab) ? activeTab : ((visibleTabs[0]?.key || activeTab) as typeof activeTab);
 
   const techCities = iranCitiesList;
-  const techSpecialties = Object.keys(specialtyMap);
+  const techSpecialties = spec.list.filter((x) => x.is_active || techSpecialtyFilter === x.key).map((x) => x.key);
 
   const filteredTechnicians = (showArchivedTech ? archivedTechs : technicians).filter(t => {
     const cityMatch = techCityFilter === 'all' || t.city === techCityFilter;
-    const specialtyMatch = techSpecialtyFilter === 'all' || t.specialty === techSpecialtyFilter;
+    const specialtyMatch = techSpecialtyFilter === 'all' || techSpecs(t).includes(techSpecialtyFilter);
     return cityMatch && specialtyMatch;
   });
 
@@ -545,7 +560,7 @@ export default function AdminPanel() {
                 <select value={techSpecialtyFilter} onChange={e => setTechSpecialtyFilter(e.target.value)}
                   style={{fontSize:"13px", border:"1px solid #d1d5db", borderRadius:"6px", padding:"6px 10px"}}>
                   <option value="all">همه تخصص‌ها</option>
-                  {techSpecialties.map(s => <option key={s} value={s}>{specialtyMap[s] || s}</option>)}
+                  {techSpecialties.map(s => <option key={s} value={s}>{spec.labelOf(s)}</option>)}
                 </select>
                 {can(myPerms.perms, 'technicians', 'view_archive') && (
                   <label style={{fontSize:"13px", color:"#374151", alignSelf:"center", display:"flex", gap:"6px", alignItems:"center", cursor:"pointer"}}>
@@ -594,7 +609,7 @@ export default function AdminPanel() {
                       <td style={{padding:"12px", fontWeight:"bold"}}>{t.full_name}</td>
                       <td style={{padding:"12px", color:"#6b7280"}}>{t.phone}</td>
                       <td style={{padding:"12px", color:"#6b7280"}}>{t.city}</td>
-                      <td style={{padding:"12px", color:"#6b7280"}}>{specialtyMap[t.specialty] || t.specialty}</td>
+                      <td style={{padding:"12px", color:"#6b7280"}}>{techSpecs(t).map(spec.labelOf).join('، ')}</td>
                       <td style={{padding:"12px", color:"#6b7280"}}>{t.national_id}</td>
                       <td style={{padding:"12px"}}>
                         <span style={{padding:"4px 8px", borderRadius:"6px", fontSize:"12px", fontWeight:"bold",
@@ -793,11 +808,22 @@ export default function AdminPanel() {
           <Field label="نام و نام خانوادگی *"><input value={editForm.full_name} onChange={e => setEditForm({ ...editForm, full_name: e.target.value })} style={inputStyle} /></Field>
           <Field label="موبایل *"><input value={editForm.phone} onChange={e => setEditForm({ ...editForm, phone: e.target.value.replace(/\D/g, '').slice(0, 11) })} style={{ ...inputStyle, direction: 'ltr' }} /></Field>
           <Field label="شهر *"><input value={editForm.city} onChange={e => setEditForm({ ...editForm, city: e.target.value })} style={inputStyle} /></Field>
-          <Field label="تخصص">
-            <select value={editForm.specialty} onChange={e => setEditForm({ ...editForm, specialty: e.target.value })} style={inputStyle}>
-              {!techSpecialties.includes(editForm.specialty) && <option value={editForm.specialty}>{editForm.specialty || '—'}</option>}
-              {techSpecialties.map(k => <option key={k} value={k}>{specialtyMap[k]}</option>)}
-            </select>
+          <Field label={'تخصص‌ها (' + editSpecs.length + ' انتخاب؛ می‌توانید چند مورد بزنید)'}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {spec.list.filter((x) => x.is_active || editSpecs.includes(x.key)).map((x) => {
+                const on = editSpecs.includes(x.key);
+                return (
+                  <button type="button" key={x.key} onClick={() => setEditSpecs(on ? editSpecs.filter((k) => k !== x.key) : [...editSpecs, x.key])}
+                    style={{ fontSize: 12, padding: '4px 12px', borderRadius: 999, cursor: 'pointer', border: '1px solid ' + (on ? '#1e3a8a' : '#d1d5db'), background: on ? '#1e3a8a' : 'white', color: on ? 'white' : '#374151' }}>
+                    {x.label}
+                  </button>
+                );
+              })}
+              {editSpecs.filter((k) => !spec.list.some((x) => x.key === k)).map((k) => (
+                <button type="button" key={k} onClick={() => setEditSpecs(editSpecs.filter((z) => z !== k))}
+                  style={{ fontSize: 12, padding: '4px 12px', borderRadius: 999, cursor: 'pointer', border: '1px solid #1e3a8a', background: '#1e3a8a', color: 'white' }}>{k}</button>
+              ))}
+            </div>
           </Field>
           <Field label="کد ملی"><input value={editForm.national_id} onChange={e => setEditForm({ ...editForm, national_id: e.target.value.replace(/\D/g, '').slice(0, 10) })} style={{ ...inputStyle, direction: 'ltr' }} /></Field>
           <Field label="سابقه / توضیحات"><textarea rows={3} value={editForm.experience} onChange={e => setEditForm({ ...editForm, experience: e.target.value })} style={inputStyle} /></Field>

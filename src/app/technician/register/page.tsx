@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/lib/strings';
+import { useSpecialties } from '@/lib/specialties';
 
 const iranCities = [
   'تهران', 'مشهد', 'اصفهان', 'کرج', 'شیراز', 'تبریز', 'قم', 'اهواز',
@@ -11,7 +12,7 @@ const iranCities = [
   'سمنان', 'یاسوج',
 ];
 
-const specialties = [
+const specialtiesFallback = [
   { value: 'copper_repair', label: 'رفع خرابی تلفن مسی' },
   { value: 'fiber_repair', label: 'رفع خرابی فیبر نوری' },
   { value: 'fusion', label: 'فیوژن‌کار' },
@@ -60,7 +61,9 @@ export default function TechnicianRegister() {
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('تهران');
   const [nationalId, setNationalId] = useState('');
-  const [specialty, setSpecialty] = useState('copper_repair');
+  const [specialty, setSpecialty] = useState<string[]>([]);
+  const dbSpecs = useSpecialties();
+  const specialties = dbSpecs.fromDb ? dbSpecs.list.filter((x) => x.is_active).map((x) => ({ value: x.key, label: x.label })) : specialtiesFallback;
   const [experience, setExperience] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -105,6 +108,7 @@ export default function TechnicianRegister() {
   function validateStep1() {
     setError('');
     if (!fullName || !phone || !city || !nationalId) { setError(strings.required_error); return false; }
+    if (specialty.length === 0) { setError('حداقل یک تخصص انتخاب کنید'); return false; }
     if (phone.length !== 11 || !phone.startsWith('09')) { setError(strings.phone_error); return false; }
     if (nationalId.length !== 10) { setError(strings.national_id_error); return false; }
     if (!photoFile) { setError('لطفاً عکس پروفایل خود را آپلود کنید'); return false; }
@@ -162,12 +166,12 @@ export default function TechnicianRegister() {
       const docExtraUrl = docExtra.file ? await uploadDoc(docExtra.file, user.id, 'extra') : null;
       const docCommitmentUrl = docCommitment.file ? await uploadDoc(docCommitment.file, user.id, 'commitment') : null;
 
-      const insertRes = await supabase.from('technicians').insert({
+      const payload: Record<string, unknown> = {
         user_id: user.id,
         full_name: fullName,
         phone,
         city,
-        specialty,
+        specialty: specialty[0],
         national_id: nationalId,
         experience,
         photo_url: photoUrl,
@@ -179,7 +183,10 @@ export default function TechnicianRegister() {
         doc_commitment_url: docCommitmentUrl,
         commitment_signed_at: new Date().toISOString(),
         commitment_signed_name: signatureName.trim(),
-      });
+      };
+      // چند تخصص: ستون specialties (بعد از اجرای SQL 25)؛ برای تک‌تخصصی همان ستون قدیمی کافی است
+      if (specialty.length > 1) payload.specialties = specialty;
+      const insertRes = await supabase.from('technicians').insert(payload);
 
       if (insertRes.error) throw new Error(insertRes.error.message);
       setDone(true);
@@ -273,10 +280,19 @@ export default function TechnicianRegister() {
               </div>
 
               <div style={sectionStyle}>
-                <label style={labelStyle}>{strings.specialty_label}</label>
-                <select value={specialty} onChange={e => setSpecialty(e.target.value)} style={inputStyle}>
-                  {specialties.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-                </select>
+                <label style={labelStyle}>{strings.specialty_label} (می‌توانید چند مورد انتخاب کنید)</label>
+                <div style={{display:'flex', flexWrap:'wrap', gap:'8px', marginTop:'6px'}}>
+                  {specialties.map(s => {
+                    const on = specialty.includes(s.value);
+                    return (
+                      <button type="button" key={s.value}
+                        onClick={() => setSpecialty(on ? specialty.filter(x => x !== s.value) : [...specialty, s.value])}
+                        style={{padding:'8px 14px', borderRadius:'999px', fontSize:'13px', cursor:'pointer', border: '1px solid ' + (on ? '#1e3a8a' : '#d1d5db'), background: on ? '#1e3a8a' : 'white', color: on ? 'white' : '#374151'}}>
+                        {on ? '✓ ' : ''}{s.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div style={sectionStyle}>
