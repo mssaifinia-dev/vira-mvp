@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { badge, btn, fmtDate, inputStyle, useToast } from '@/components/admin/ui';
+import { usePublicSetting } from '@/lib/publicSettings';
 
 const FLAGS: Record<string, string> = {
   phone_is_technician: 'شماره = تکنسین', phone_is_staff: 'شماره = کارمند/سرپرست', phone_unregistered: 'شماره‌ی جدید',
@@ -11,7 +12,11 @@ const FLAGS: Record<string, string> = {
 
 export default function RiskPage() {
   const toast = useToast();
+  const defaultDays = usePublicSetting('risk_report_days', 90);
   const [days, setDays] = useState(90);
+  const [daysTouched, setDaysTouched] = useState(false);
+  // مقدار پیش‌فرض بازه از تنظیمات ادمین می‌آید، مگر ادمین خودش بازه را عوض کرده باشد
+  useEffect(() => { if (!daysTouched) setDays(defaultDays); }, [defaultDays, daysTouched]);
   const [report, setReport] = useState<any | null>(null);
   const [err, setErr] = useState('');
   const [percent, setPercent] = useState(10);
@@ -59,8 +64,8 @@ export default function RiskPage() {
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
             <b style={{ fontSize: 15 }}>گزارش ناهنجاری تکنسین‌ها</b>
             <span style={{ fontSize: 13 }}>بازه:</span>
-            <select value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ ...inputStyle, width: 'auto' }}>
-              {[30, 60, 90, 180, 365].map((d) => <option key={d} value={d}>{d} روز اخیر</option>)}
+            <select value={days} onChange={(e) => { setDaysTouched(true); setDays(Number(e.target.value)); }} style={{ ...inputStyle, width: 'auto' }}>
+              {Array.from(new Set([30, 60, 90, 180, 365, days])).sort((a, b) => a - b).map((d) => <option key={d} value={d}>{d} روز اخیر</option>)}
             </select>
           </div>
           <p style={{ fontSize: 12, color: '#6b7280', lineHeight: 1.9, marginBottom: 10 }}>

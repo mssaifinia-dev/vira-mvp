@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { usePublicSetting } from '@/lib/publicSettings';
 
 /**
  * «خریدهای قبلی شما» داخل صفحه‌ی سبد خرید: آخرین خریدها با نام کالا، مبلغ و وضعیت،
@@ -14,7 +15,6 @@ type Row = {
 };
 type Purchase = { key: string; created_at: string; rows: Row[]; total: number };
 
-const SHOW = 5;
 const statusLabel: Record<string, string> = { pending: 'در انتظار تأیید', confirmed: 'تأییدشده', shipped: 'ارسال‌شده', delivered: 'تحویل‌شده', cancelled: 'لغوشده' };
 const money = (n: number) => Number(n || 0).toLocaleString('fa-IR');
 const dateFa = (iso: string) => { try { return new Date(iso).toLocaleDateString('fa-IR', { dateStyle: 'medium' }); } catch { return iso; } };
@@ -24,6 +24,7 @@ export default function PastPurchases({ onCartChanged }: { onCartChanged?: () =>
   const [loaded, setLoaded] = useState(false);
   const [msg, setMsg] = useState('');
   const [busyKey, setBusyKey] = useState('');
+  const SHOW = usePublicSetting('cart_history_count', 5);
 
   useEffect(() => {
     (async () => {
@@ -57,7 +58,7 @@ export default function PastPurchases({ onCartChanged }: { onCartChanged?: () =>
       else map.set(key, { key, created_at: r.created_at, rows: [r], total: Number(r.total_price || 0) });
     }
     return Array.from(map.values()).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, SHOW);
-  }, [rows]);
+  }, [rows, SHOW]);
 
   async function addAgain(p: Purchase) {
     setBusyKey(p.key); setMsg('');

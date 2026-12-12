@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { loadCatalogMaps, type CatalogMaps } from '@/lib/serviceCatalog';
 import RequestDetails from '@/components/RequestDetails';
+import { usePublicSetting } from '@/lib/publicSettings';
 
 type Technician = {
   id: string;
@@ -57,6 +58,7 @@ export default function TechnicianDashboard() {
   const [historyRequests, setHistoryRequests] = useState<ServiceRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [etaInput, setEtaInput] = useState<Record<string, string>>({});
+  const defaultEta = usePublicSetting('technician_default_eta_minutes', 20);
   const [activeTab, setActiveTab] = useState<'new' | 'active' | 'history'>('active');
   const [totalEarned, setTotalEarned] = useState(0);
   const [penaltyPoints, setPenaltyPoints] = useState(0);
@@ -142,7 +144,7 @@ export default function TechnicianDashboard() {
   }
 
   async function acceptRequest(requestId: string) {
-    const eta = parseInt(etaInput[requestId] || '20');
+    const eta = parseInt(etaInput[requestId] || String(defaultEta));
     // پذیرش اتمیک در دیتابیس: هم‌زمانی دو تکنسین و دو کار فعال همزمان غیرممکن است
     const res = await supabase.rpc('technician_accept_request', { p_request: requestId, p_eta: eta });
     if (res.error) {
@@ -310,7 +312,7 @@ export default function TechnicianDashboard() {
                     <div style={{display:"flex", gap:"8px", alignItems:"center"}}>
                       <input
                         type="number"
-                        placeholder="زمان رسیدن (دقیقه)"
+                        placeholder={'زمان رسیدن (دقیقه) — پیش‌فرض ' + defaultEta}
                         value={etaInput[r.id] || ''}
                         onChange={(e) => setEtaInput({ ...etaInput, [r.id]: e.target.value })}
                         style={{flex:1, border:"1px solid #d1d5db", borderRadius:"8px", padding:"8px", fontSize:"13px"}}
@@ -368,7 +370,7 @@ export default function TechnicianDashboard() {
                 <div style={{display:"flex", gap:"8px", marginTop:"12px", alignItems:"center"}}>
                   <input
                     type="number"
-                    placeholder="زمان رسیدن (دقیقه)"
+                    placeholder={'زمان رسیدن (دقیقه) — پیش‌فرض ' + defaultEta}
                     value={etaInput[r.id] || ''}
                     onChange={(e) => setEtaInput({ ...etaInput, [r.id]: e.target.value })}
                     style={{flex:1, border:"1px solid #d1d5db", borderRadius:"8px", padding:"8px", fontSize:"13px"}}

@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { getIntSetting } from '@/lib/settingsServer';
 
 export const isPhoneNumber = (val: string) => /^09[0-9]{9}$/.test(val);
 export const loginEmailFor = (phone: string) => 'vira' + phone + '@gmail.com';
@@ -19,11 +20,11 @@ export function parseDbTime(v: unknown): number {
 }
 
 /** محدودیت تلاش اشتباه برای حدس‌زدن کد (در حافظه‌ی همین سرور؛ روی سرورلس فقط حدودی است) */
-function tooManyAttempts(phone: string): boolean {
+function tooManyAttempts(phone: string, max: number): boolean {
   const now = Date.now();
   const arr = (attempts.get(phone) || []).filter((t) => now - t < 10 * 60 * 1000);
   attempts.set(phone, arr);
-  return arr.length >= 8;
+  return arr.length >= max;
 }
 function noteFailure(phone: string) {
   const arr = attempts.get(phone) || [];
@@ -41,7 +42,9 @@ export async function consumeOtp(phoneIn: string, codeIn: string): Promise<OtpCh
   if (!phone || !isPhoneNumber(phone) || !code || !/^[0-9]{6}$/.test(code)) {
     return { ok: false, error: 'اطلاعات ناقص است', status: 400 };
   }
-  if (tooManyAttempts(phone)) {
+  // سقف تلاش اشتباه از «سیاست‌ها و تنظیمات» ادمین (پیش‌فرض ۸)
+  const maxFail = Math.max(1, await getIntSetting('otp_max_failed_attempts', 8));
+  if (tooManyAttempts(phone, maxFail)) {
     return { ok: false, error: 'تلاش‌های اشتباه زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید', status: 429 };
   }
   // آخرین کدهای این شماره را می‌گیریم و مقایسه را در کد انجام می‌دهیم

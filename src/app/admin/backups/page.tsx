@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { adminFetch } from '@/lib/adminRpc';
+import { usePublicSetting } from '@/lib/publicSettings';
 import { BACKUP_MODULES, KIND_LABEL } from '@/lib/backupModules';
 import { Field, Modal, badge, btn, fmtDate, inputStyle, useToast } from '@/components/admin/ui';
 
@@ -86,7 +87,8 @@ export default function AdminBackupsPage() {
 
   const lastOk = useMemo(() => runs.find((r) => r.status === 'success' && r.kind !== 'pre_restore'), [runs]);
   const lastScheduled = useMemo(() => runs.find((r) => r.kind === 'scheduled' && r.status === 'success'), [runs]);
-  const stale = !lastOk || Date.now() - new Date(lastOk.created_at).getTime() > 48 * 3600 * 1000;
+  const staleHours = usePublicSetting('backup_stale_hours', 48);
+  const stale = !lastOk || Date.now() - new Date(lastOk.created_at).getTime() > staleHours * 3600 * 1000;
 
   async function create(kind: 'manual' | 'pre_change' | 'module', note = '') {
     const tag = kind + (kind === 'module' ? ':' + moduleKey : '');
@@ -170,7 +172,7 @@ export default function AdminBackupsPage() {
 
         {!missing && !loading && (
           <div style={{ background: stale ? '#fee2e2' : '#d1fae5', color: stale ? '#b91c1c' : '#065f46', borderRadius: 10, padding: 14, marginBottom: 16, fontSize: 14, lineHeight: 1.9 }}>
-            {lastOk ? <>آخرین پشتیبان موفق: {fmtDate(lastOk.created_at)}{stale ? ' — بیش از ۴۸ ساعت گذشته است!' : ''}</> : 'هنوز هیچ پشتیبان موفقی ثبت نشده است.'}
+            {lastOk ? <>آخرین پشتیبان موفق: {fmtDate(lastOk.created_at)}{stale ? ' — بیش از ' + staleHours.toLocaleString('fa-IR') + ' ساعت گذشته است!' : ''}</> : 'هنوز هیچ پشتیبان موفقی ثبت نشده است.'}
             <br />
             پشتیبان زمان‌بندی‌شده: {lastScheduled ? 'آخرین اجرا ' + fmtDate(lastScheduled.created_at) : 'هنوز اجرا نشده (CRON_SECRET و vercel.json را مطابق راهنما تنظیم کنید)'}
           </div>
