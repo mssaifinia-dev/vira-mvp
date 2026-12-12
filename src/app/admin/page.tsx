@@ -53,6 +53,7 @@ const managementLinks = [
   { href: '/admin/support', icon: '💬', title: 'پیام‌های پشتیبانی', color: '#1e3a8a', module: 'support' },
   { href: '/admin/sellers', icon: '🏪', title: 'مدیریت فروشندگان', color: '#0ea5e9', module: 'sellers' },
   { href: '/admin/requests', icon: '🧰', title: 'مدیریت درخواست‌های تکنسین', color: '#ea580c', module: 'requests' },
+  { href: '/admin/orders', icon: '🛍️', title: 'مدیریت سفارش‌ها و سوابق خرید', color: '#0369a1', module: 'orders' },
   { href: '/admin/customers', icon: '🗂️', title: 'بایگانی مشتریان', color: '#8b5cf6', module: 'customers' },
   { href: '/admin/history', icon: '🕘', title: 'تاریخچه تغییرات و بازگردانی', color: '#7c3aed', module: 'history' },
   { href: '/admin/import', icon: '📥', title: 'ورود گروهی با اکسل', color: '#0f766e', module: 'import' },
@@ -84,7 +85,7 @@ const managementLinks = [
 
 // دسته‌بندی منو و کلیدواژه‌های جست‌وجو (لینک‌هایی که اینجا نیامده باشند خودکار زیر «سایر» می‌روند)
 const LINK_GROUPS: { title: string; icon: string; hrefs: string[] }[] = [
-  { title: 'کار روزانه', icon: '⭐', hrefs: ['/admin/requests', '/admin/support', '/admin/sellers', '/admin/customers', '/admin/reports'] },
+  { title: 'کار روزانه', icon: '⭐', hrefs: ['/admin/requests', '/admin/orders', '/admin/support', '/admin/sellers', '/admin/customers', '/admin/reports'] },
   { title: 'تکنسین‌ها و مراکز', icon: '🧰', hrefs: ['/admin?add=technician', '/admin/manage-services', '/admin/import', '/admin/specialties', '/admin/technician-penalties', '/admin/ftth-rules'] },
   { title: 'مالی و قیمت‌ها', icon: '💰', hrefs: ['/admin/finance-invoices', '/admin/settlement', '/admin/ledger', '/admin/payment-split', '/admin/finance', '/admin/risk'] },
   { title: 'فروشگاه', icon: '🛒', hrefs: ['/admin/inventory', '/admin/categories', '/admin/discounts', '/admin/advertisements'] },
@@ -101,6 +102,7 @@ const LINK_KEYWORDS: Record<string, string> = {
   '/admin/risk': 'ریسک تبانی بازبینی استثنا تقلب',
   '/admin/policies': 'سیاست تنظیمات تأییدیه انتظامی سوء پیشینه اجباری',
   '/admin/sms': 'پیامک کاوه نگار الگو صف',
+  '/admin/orders': 'سفارش سابقه خرید حذف سفارش تستی آزمایشی سند اصلاحی پرداخت مشتری',
   '/admin/requests': 'درخواست تکنسین حذف هپی کال ارجاع',
   '/admin/technician-penalties': 'امتیاز منفی انصراف جریمه عملکرد',
   '/admin/settlement': 'تقسیم درآمد پورسانت شریک ذی‌نفع قالب',
