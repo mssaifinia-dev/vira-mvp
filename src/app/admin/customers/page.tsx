@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { adminRpc } from '@/lib/adminRpc';
 import { useMyPerms } from '@/lib/useMyPerms';
+import { friendlyDeleteError } from '@/lib/financialMessages';
 import {
   AuditTimeline,
   Field,
@@ -78,7 +79,7 @@ export default function AdminCustomersPage() {
     const r = await supabase.rpc('admin_purge_customers', { p_ids: purgeIds, p_delete_account: pgAccount, p_delete_activity: pgActivity, p_reason: pgReason.trim() });
     setPgBusy(false);
     if (r.error) {
-      setPgMsg(/admin_purge_customers/.test(r.error.message) ? 'ابتدا فایل SQL شماره‌ی ۲۳ را اجرا کنید' : r.error.message);
+      setPgMsg(/admin_purge_customers/.test(r.error.message) ? 'ابتدا فایل SQL شماره‌ی ۲۳ را اجرا کنید' : friendlyDeleteError(r.error.message));
       return;
     }
     const d: any = r.data || {};
@@ -91,7 +92,7 @@ export default function AdminCustomersPage() {
       toast.show('ok', Number(d.ok_count || 0) + ' مشتری حذف شد' + (Number(d.accounts_deleted || 0) ? ' و ' + d.accounts_deleted + ' حساب کاربری پاک شد' : '') + (notes.length ? ' (' + notes[0].message + ')' : '') + '.');
     } else {
       setPurgeIds(fails.map((x) => x.id));
-      setPgMsg(Number(d.ok_count || 0) + ' مورد حذف شد؛ ' + fails.length + ' مورد انجام نشد: ' + fails[0].message);
+      setPgMsg(Number(d.ok_count || 0) + ' مورد حذف شد؛ ' + fails.length + ' مورد انجام نشد: ' + friendlyDeleteError(fails[0].message));
     }
   }
   function openPurge(ids: string[]) { setPurgeIds(ids); setPgAccount(false); setPgActivity(false); setPgReason(''); setPgMsg(''); }
@@ -459,7 +460,7 @@ export default function AdminCustomersPage() {
       {purgeIds && (
         <Modal title={purgeIds.length > 1 ? 'حذف قطعی ' + purgeIds.length.toLocaleString('fa-IR') + ' مشتری' : 'حذف قطعی مشتری'} onClose={() => !pgBusy && setPurgeIds(null)} width={520}>
           <div style={{ background: '#fee2e2', color: '#991b1b', borderRadius: 10, padding: 12, fontSize: 13, lineHeight: 1.9 }}>
-            این کار برگشت‌پذیر نیست. نسخه‌ی کامل پرونده‌ی مشتری قبل از حذف در «تاریخچه تغییرات» ثبت می‌شود.
+            قبل از حذف، خود سیستم «سند اصلاحی» می‌سازد: نسخه‌ی کامل پرونده‌ی مشتری (و سفارش‌ها و فاکتورهای مالی او، اگر حذف سوابق را تیک بزنید) ثبت می‌شود و بعد حذف انجام می‌شود. این کار برگشت‌پذیر نیست.
           </div>
           <Field label="دلیل حذف *"><textarea rows={3} value={pgReason} onChange={(e) => { setPgReason(e.target.value); setPgMsg(''); }} style={inputStyle} /></Field>
           <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, marginTop: 12, cursor: 'pointer', lineHeight: 1.8 }}>
@@ -473,7 +474,7 @@ export default function AdminCustomersPage() {
           {pgMsg && <p style={{ color: '#dc2626', fontSize: 13, marginTop: 10 }}>{pgMsg}</p>}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
             <button onClick={() => setPurgeIds(null)} disabled={pgBusy} style={{ ...btn('#e5e7eb', '#374151'), padding: '8px 18px', fontSize: 13 }}>انصراف</button>
-            <button onClick={confirmPurge} disabled={pgBusy} style={{ ...btn('#dc2626'), padding: '8px 18px', fontSize: 13, opacity: pgBusy ? 0.6 : 1 }}>{pgBusy ? 'در حال حذف...' : 'حذف قطعی'}</button>
+            <button onClick={confirmPurge} disabled={pgBusy} style={{ ...btn('#dc2626'), padding: '8px 18px', fontSize: 13, opacity: pgBusy ? 0.6 : 1 }}>{pgBusy ? 'در حال حذف...' : 'بله، سند اصلاحی ثبت و حذف شود'}</button>
           </div>
         </Modal>
       )}

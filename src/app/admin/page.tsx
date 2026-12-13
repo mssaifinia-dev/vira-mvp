@@ -12,6 +12,7 @@ import { key as normKey } from '@/lib/importCore';
 import AddTechnicianModal from '@/components/admin/AddTechnicianModal';
 import { useSpecialties, techSpecs } from '@/lib/specialties';
 import { DEFAULT_CITIES } from '@/lib/siteTexts';
+import { friendlyDeleteError } from '@/lib/financialMessages';
 import { useSiteList } from '@/lib/useSiteList';
 
 type Seller = { id: string; shop_name: string; phone: string; city: string; is_approved: boolean; };
@@ -249,7 +250,7 @@ export default function AdminPanel() {
     setDelBusy(true); setDelMsg('');
     const res = await supabase.rpc('admin_delete_orders', { p_ids: delOrders, p_reason: delReason.trim(), p_restock: delRestock, p_force: delForce });
     setDelBusy(false);
-    if (res.error) { setDelMsg(res.error.message); return; }
+    if (res.error) { setDelMsg(friendlyDeleteError(res.error.message)); return; }
     const d: any = res.data || {};
     const fails = ((d.results as any[]) || []).filter((x) => !x.ok);
     setSelOrders([]);
@@ -259,7 +260,7 @@ export default function AdminPanel() {
       alert(Number(d.ok_count || 0) + ' سفارش حذف شد.');
     } else {
       setDelOrders(fails.map((x) => x.id));
-      setDelMsg(Number(d.ok_count || 0) + ' سفارش حذف شد؛ ' + fails.length + ' مورد انجام نشد: ' + fails[0].message + (fails.length > 1 ? ' (و موارد مشابه)' : ''));
+      setDelMsg(Number(d.ok_count || 0) + ' سفارش حذف شد؛ ' + fails.length + ' مورد انجام نشد: ' + friendlyDeleteError(fails[0].message) + (fails.length > 1 ? ' (و موارد مشابه)' : ''));
     }
   }
 
@@ -787,7 +788,7 @@ export default function AdminPanel() {
       {delOrders && (
         <Modal title={delOrders.length > 1 ? 'حذف قطعی ' + delOrders.length + ' سفارش' : 'حذف قطعی سفارش'} onClose={() => !delBusy && setDelOrders(null)} width={520}>
           <div style={{ background: '#fee2e2', color: '#991b1b', borderRadius: 10, padding: 12, fontSize: 13, lineHeight: 1.9 }}>
-            این کار برگشت‌پذیر نیست. قبل از حذف، یک نسخه‌ی کامل از سفارش در تاریخچه‌ی غیرقابل‌تغییر ثبت می‌شود.
+            قبل از حذف، خود سیستم «سند اصلاحی» (نسخه‌ی کامل سفارش) می‌سازد و بعد حذف انجام می‌شود. این کار برگشت‌پذیر نیست.
           </div>
           <Field label="دلیل حذف *"><textarea rows={3} value={delReason} onChange={e => { setDelReason(e.target.value); setDelMsg(''); }} style={inputStyle} /></Field>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginTop: 10, cursor: 'pointer' }}>
@@ -801,7 +802,7 @@ export default function AdminPanel() {
           {delMsg && <p style={{ color: '#dc2626', fontSize: 13, marginTop: 10 }}>{delMsg}</p>}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
             <button onClick={() => setDelOrders(null)} disabled={delBusy} style={{ ...uiBtn('#e5e7eb', '#374151'), padding: '8px 18px', fontSize: 13 }}>انصراف</button>
-            <button onClick={confirmDeleteOrders} disabled={delBusy} style={{ ...uiBtn('#dc2626'), padding: '8px 18px', fontSize: 13, opacity: delBusy ? 0.6 : 1 }}>{delBusy ? 'در حال حذف...' : 'حذف قطعی'}</button>
+            <button onClick={confirmDeleteOrders} disabled={delBusy} style={{ ...uiBtn('#dc2626'), padding: '8px 18px', fontSize: 13, opacity: delBusy ? 0.6 : 1 }}>{delBusy ? 'در حال حذف...' : 'بله، سند اصلاحی ثبت و حذف شود'}</button>
           </div>
         </Modal>
       )}

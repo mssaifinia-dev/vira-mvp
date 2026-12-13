@@ -6,6 +6,7 @@ import { adminRpc } from '@/lib/adminRpc';
 import { loadCatalogMaps, type CatalogMaps } from '@/lib/serviceCatalog';
 import RequestDetails from '@/components/RequestDetails';
 import RequestForm from '@/components/RequestForm';
+import { friendlyDeleteError } from '@/lib/financialMessages';
 import { useMyPerms } from '@/lib/useMyPerms';
 import HappyCallPanel from '@/components/center/HappyCallPanel';
 import {
@@ -305,14 +306,14 @@ export default function AdminRequestsPage() {
     const ids = targets.map((t) => t.id);
     const res = await supabase.rpc('admin_delete_requests', { p_ids: ids, p_reason: reason });
     if (res.error) {
-      setDeleteReport({ ok: 0, fail: ids.length, items: [{ no: 'همه', ok: false, message: res.error.message }] });
+      setDeleteReport({ ok: 0, fail: ids.length, items: [{ no: 'همه', ok: false, message: friendlyDeleteError(res.error.message) }] });
       return;
     }
     const d: any = res.data || {};
     const items = ((d.results as any[]) || []).map((x) => ({
       no: x.request_no ? '#' + Number(x.request_no).toLocaleString('fa-IR') : String(x.id).slice(0, 6),
       ok: !!x.ok,
-      message: x.message as string | undefined,
+      message: x.message ? friendlyDeleteError(x.message as string) : undefined,
     }));
     setSelected([]);
     setDeleteReport({ ok: Number(d.ok_count || 0), fail: Number(d.fail_count || 0), items });
@@ -633,8 +634,8 @@ export default function AdminRequestsPage() {
       {deleteTargets && (
         <ReasonModal
           title={deleteTargets.length > 1 ? 'حذف قطعی ' + deleteTargets.length.toLocaleString('fa-IR') + ' درخواست' : 'حذف قطعی درخواست'}
-          description="این کار برگشت‌پذیر نیست. قبل از حذف، یک نسخه‌ی کامل از درخواست، مراحل آن و (در صورت وجود) فاکتورش در تاریخچه‌ی غیرقابل‌تغییر ثبت می‌شود. درخواست‌هایی که فاکتورِ پرداخت‌شده دارند حذف نمی‌شوند."
-          confirmLabel="حذف قطعی"
+          description="قبل از حذف، خود سیستم «سند اصلاحی» می‌سازد: نسخه‌ی کامل درخواست، مراحل آن و (در صورت وجود) فاکتورش در تاریخچه‌ی غیرقابل‌تغییر ثبت می‌شود و بعد حذف انجام می‌شود. این کار برگشت‌پذیر نیست. درخواست‌هایی که فاکتورِ پرداخت‌شده دارند حذف نمی‌شوند. دلیل را بنویسید و تأیید کنید؛ برای انصراف «بستن» را بزنید."
+          confirmLabel="بله، سند اصلاحی ثبت و حذف شود"
           danger
           onConfirm={(reason) => doDelete(deleteTargets, reason)}
           onClose={() => setDeleteTargets(null)}

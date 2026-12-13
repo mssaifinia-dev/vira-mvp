@@ -6,6 +6,7 @@ import { useMyPerms } from '@/lib/useMyPerms';
 import { can } from '@/lib/permissions';
 import { Modal, Field, badge, btn, fmtDate, inputStyle, useToast } from '@/components/admin/ui';
 import AdminCarts from '@/components/admin/AdminCarts';
+import { friendlyDeleteError } from '@/lib/financialMessages';
 
 /**
  * مدیریت سفارش‌ها و سوابق خرید: جست‌وجو و فیلتر، تغییر وضعیت، حذف تکی/گروهی (مثلاً سفارش‌های آزمایشی).
@@ -16,6 +17,8 @@ type Order = {
   quantity: number | null; total_price: number | null; status: string | null; payment_status: string | null;
   payment_method: string | null; payment_authority: string | null; created_at: string; customer_hidden?: boolean | null; products?: { name: string | null } | null;
 };
+type FinRecord = { id: string; table_name: string; record_id: string | null; snapshot: any; reason: string | null; deleted_at: string };
+const FIN_TABLES: Record<string, string> = { orders: 'سفارش', invoices: 'فاکتور', invoice_items: 'ردیف فاکتور', seller_payouts: 'واریز فروشنده' };
 type DelRecord = { id: string; order_id: string; snapshot: any; reason: string; was_paid: boolean; restocked: boolean; deleted_at: string };
 
 const STATUS: Record<string, string> = { pending: 'در انتظار', confirmed: 'تأییدشده', shipped: 'ارسال‌شده', delivered: 'تحویل‌شده', cancelled: 'لغوشده' };
@@ -31,6 +34,7 @@ export default function AdminOrdersPage() {
   const [tab, setTab] = useState<'orders' | 'carts' | 'deleted'>('orders');
   const [orders, setOrders] = useState<Order[]>([]);
   const [records, setRecords] = useState<DelRecord[]>([]);
+  const [finRecords, setFinRecords] = useState<FinRecord[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [q, setQ] = useState('');
   const [fStatus, setFStatus] = useState('all');
@@ -64,6 +68,8 @@ export default function AdminOrdersPage() {
     }
     const d: any = await supabase.from('order_deletion_records').select('*').order('deleted_at', { ascending: false }).limit(300);
     if (!d.error) setRecords((d.data as DelRecord[]) || []);
+    const fr: any = await supabase.from('financial_deletion_records').select('*').order('deleted_at', { ascending: false }).limit(300);
+    if (!fr.error) setFinRecords((fr.data as FinRecord[]) || []);
     setLoaded(true);
   }, []);
 
@@ -110,7 +116,7 @@ export default function AdminOrdersPage() {
     const r = await supabase.rpc('admin_delete_orders', { p_ids: delIds, p_reason: reason.trim(), p_restock: restock, p_force: force });
     setBusy(false);
     if (r.error) {
-      setMsg(/admin_delete_orders/.test(r.error.message) && /does not exist|find the function/i.test(r.error.message) ? 'ابتدا فایل SQL شماره‌ی ۲۷ را اجرا کنید' : r.error.message);
+      setMsg(/admin_delete_orders/.test(r.error.message) && /does not exist|find the function/i.test(r.error.message) ? 'ابتدا فایل SQL شماره‌ی ۲۷ را اجرا کنید' : friendlyDeleteError(r.error.message));
       return;
     }
     const d: any = r.data || {};
@@ -122,7 +128,7 @@ export default function AdminOrdersPage() {
       toast.show('ok', Number(d.ok_count || 0).toLocaleString('fa-IR') + ' سفارش حذف شد و سند اصلاحی خودکار ثبت شد.');
     } else {
       setDelIds(fails.map((x) => x.id));
-      setMsg(Number(d.ok_count || 0) + ' سفارش حذف شد؛ ' + fails.length + ' مورد انجام نشد: ' + fails[0].message);
+      setMsg(Number(d.ok_count || 0) + ' سفارش حذف شد؛ ' + fails.length + ' مورد انجام نشد: ' + friendlyDeleteError(fails[0].message));
     }
   }
 
@@ -230,6 +236,28 @@ export default function AdminOrdersPage() {
 
         {tab === 'carts' && <AdminCarts canEdit={isSuper || can(myPerms.perms, 'orders', 'edit')} onToast={toast.show} />}
 
+        {tab === 'deleted' && finRecords.length > 0 && (
+          <div style={{ background: 'white', borderRadius: 12, overflowX: 'auto', marginBottom: 14 }}>
+            <p style={{ padding: '12px 14px 0', fontSize: 13, fontWeight: 'bold', color: '#1e3a8a' }}>سوابق مالی حذف‌شده (اسناد اصلاحی خودکار از حذف درخواست، مشتری و ...)</p>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
+              <thead style={{ background: '#e5e7eb' }}>
+                <tr><th style={th}>تاریخ</th><th style={th}>نوع</th><th style={th}>مبلغ (تومان)</th><th style={th}>نام / موبایل</th><th style={th}>دلیل</th></tr>
+              </thead>
+              <tbody>
+                {finRecords.map((r) => (
+                  <tr key={r.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                    <td style={td}>{fmtDate(r.deleted_at)}</td>
+                    <td style={td}>{FIN_TABLES[r.table_name] || r.table_name}</td>
+                    <td style={td}>{money(r.snapshot?.total_price ?? r.snapshot?.total_amount ?? r.snapshot?.amount ?? null)}</td>
+                    <td style={td}>{r.snapshot?.full_name || r.snapshot?.customer_name || '—'} {r.snapshot?.phone || ''}</td>
+                    <td style={td}>{r.reason || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
         {tab === 'deleted' && (
           <div style={{ background: 'white', borderRadius: 12, overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
@@ -272,8 +300,8 @@ export default function AdminOrdersPage() {
           )}
           {msg && <p style={{ color: '#dc2626', fontSize: 13, marginTop: 10, lineHeight: 1.9 }}>{msg}</p>}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
-            <button onClick={() => setDelIds(null)} disabled={busy} style={{ ...btn('#e5e7eb', '#374151'), padding: '8px 18px', fontSize: 13 }}>انصراف</button>
-            <button onClick={confirmDelete} disabled={busy} style={{ ...btn('#dc2626'), padding: '8px 18px', fontSize: 13, opacity: busy ? 0.6 : 1 }}>{busy ? 'در حال حذف...' : 'ثبت سند اصلاحی و حذف'}</button>
+            <button onClick={() => setDelIds(null)} disabled={busy} style={{ ...btn('#e5e7eb', '#374151'), padding: '8px 18px', fontSize: 13 }}>خیر، منصرف شدم</button>
+            <button onClick={confirmDelete} disabled={busy} style={{ ...btn('#dc2626'), padding: '8px 18px', fontSize: 13, opacity: busy ? 0.6 : 1 }}>{busy ? 'در حال حذف...' : 'بله، سند اصلاحی ثبت و حذف شود'}</button>
           </div>
         </Modal>
       )}
