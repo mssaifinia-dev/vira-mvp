@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/lib/strings';
-import PastPurchases from '@/components/PastPurchases';
+import PurchasesPanel, { type PurchaseTab } from '@/components/PurchasesPanel';
+import { usePublicFlag } from '@/lib/publicSettings';
 
 type CartItem = {
   id: string;
@@ -27,9 +28,19 @@ export default function CartPage() {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('online');
+  // شیوه‌های پرداخت را ادمین از «سیاست‌ها و تنظیمات ← فروشگاه» روشن/خاموش می‌کند
+  const onlineEnabled = usePublicFlag('shop_online_enabled', true);
+  const codEnabled = usePublicFlag('shop_cod_enabled', true);
+  useEffect(() => {
+    if (!onlineEnabled && codEnabled && paymentMethod === 'online') setPaymentMethod('cash_on_delivery');
+    if (!codEnabled && onlineEnabled && paymentMethod === 'cash_on_delivery') setPaymentMethod('online');
+  }, [onlineEnabled, codEnabled, paymentMethod]);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
+  const [tab, setTab] = useState<'cart' | PurchaseTab>('cart');
+  const [counts, setCounts] = useState<Record<PurchaseTab, number>>({ waiting: 0, received: 0, cancelled: 0 });
+  const [notice, setNotice] = useState<{ text: string; kind: 'ok' | 'warn' | 'err' } | null>(null);
 
   const [discountInput, setDiscountInput] = useState('');
   const [appliedDiscount, setAppliedDiscount] = useState<{ code: string; percent: number; id: string } | null>(null);
@@ -41,9 +52,16 @@ export default function CartPage() {
 
     // نمایش پیام در صورت برگشت ناموفق از درگاه پرداخت
     const params = new URLSearchParams(window.location.search);
+    const t = params.get('tab');
+    if (t === 'waiting' || t === 'received' || t === 'cancelled') setTab(t);
+    const pay = params.get('payment');
+    if (pay === 'success') { setTab('waiting'); setNotice({ kind: 'ok', text: 'پرداخت شما با موفقیت ثبت شد و سفارش شما در بخش «در انتظار دریافت» است.' }); }
+    else if (pay === 'notfound') { setTab('waiting'); setNotice({ kind: 'err', text: 'برای این پرداخت سفارشی پیدا نشد. اگر مبلغ از حساب شما کسر شده، با پشتیبانی تماس بگیرید؛ مبلغ برگشت داده می‌شود یا سفارش ثبت می‌شود.' }); }
     if (params.get('payment') === 'failed') {
       setError('پرداخت انجام نشد یا لغو شد. لطفاً دوباره تلاش کنید.');
     } else if (params.get('payment') === 'pending') {
+      setTab('waiting');
+      setNotice({ kind: 'warn', text: 'نتیجه‌ی پرداخت هنوز قطعی نشده است. چند دقیقه بعد همین صفحه را دوباره باز کنید. اگر مبلغ از حساب شما کسر شده و وضعیت تغییر نکرد، با پشتیبانی تماس بگیرید.' });
       setError('وضعیت پرداخت شما هنوز از درگاه مشخص نشده است. اگر مبلغ از حسابتان کسر شده، تا چند دقیقه‌ی دیگر سفارش به‌روز می‌شود؛ اگر نشد با پشتیبانی تماس بگیرید. تا آن موقع دوباره پرداخت نکنید.');
     }
   }, []);
@@ -212,7 +230,7 @@ export default function CartPage() {
           >
             {strings.continue_shopping}
           </button>
-          <a href="/purchase-history" style={{display:"block", marginTop:"14px", color:"#1e3a8a", fontSize:"14px"}}>سوابق خرید من ←</a>
+          <a href="/cart?tab=waiting" style={{display:"block", marginTop:"14px", color:"#1e3a8a", fontSize:"14px"}}>پیگیری سفارش من ←</a>
         </div>
       </main>
     );
@@ -222,18 +240,42 @@ export default function CartPage() {
     <main style={{minHeight:"100vh", background:"#f3f4f6", padding:"32px 16px"}} dir="rtl">
       <div style={{maxWidth:"800px", margin:"0 auto"}}>
 
-        <h1 style={{fontSize:"24px", fontWeight:"bold", color:"#1e3a8a", marginBottom:"24px"}}>
+        <h1 style={{fontSize:"24px", fontWeight:"bold", color:"#1e3a8a", marginBottom:"16px"}}>
           {strings.cart_title}
         </h1>
 
-        {items.length === 0 ? (
+        <div style={{display:"flex", gap:"8px", flexWrap:"wrap", marginBottom:"16px"}}>
+          {([
+            ['cart', 'سبد فعلی (خرید بعدی)', items.length],
+            ['waiting', 'در انتظار دریافت', counts.waiting],
+            ['received', 'دریافت‌شده', counts.received],
+            ['cancelled', 'لغوشده', counts.cancelled],
+          ] as const).map(([k, label, n]) => (
+            <button key={k} onClick={() => setTab(k)}
+              style={{padding:"8px 16px", borderRadius:"999px", border:"1px solid " + (tab === k ? "#1e3a8a" : "#d1d5db"), background: tab === k ? "#1e3a8a" : "white", color: tab === k ? "white" : "#374151", cursor:"pointer", fontSize:"14px", fontWeight: tab === k ? "bold" : "normal"}}>
+              {label} ({Number(n).toLocaleString('fa-IR')})
+            </button>
+          ))}
+          <a href="/my-requests" style={{marginRight:"auto", alignSelf:"center", color:"#1e3a8a", fontSize:"13px", textDecoration:"none"}}>درخواست‌های خدمات فنی من ←</a>
+        </div>
+
+        {notice && (
+          <div style={{background: notice.kind === 'ok' ? '#d1fae5' : notice.kind === 'warn' ? '#fef3c7' : '#fee2e2', color: notice.kind === 'ok' ? '#065f46' : notice.kind === 'warn' ? '#92400e' : '#b91c1c', borderRadius:"10px", padding:"12px", marginBottom:"16px", fontSize:"14px", lineHeight:1.9}}>
+            {notice.text}
+          </div>
+        )}
+
+        {tab !== 'cart' && <PurchasesPanel tab={tab} onCounts={setCounts} onCartChanged={fetchCart} />}
+
+        {tab === 'cart' && items.length === 0 ? (
           <div style={{background:"white", borderRadius:"16px", padding:"48px", textAlign:"center"}}>
             <p style={{color:"#9ca3af", fontSize:"16px"}}>{strings.cart_empty}</p>
+            {(counts.waiting + counts.received) > 0 && <p style={{color:"#6b7280", fontSize:"13px", marginTop:"8px"}}>خریدهای قبلی شما در تب‌های «در انتظار دریافت» و «دریافت‌شده» است؛ از آنجا می‌توانید دوباره به سبد اضافه کنید.</p>}
             <a href="/marketplace" style={{display:"inline-block", marginTop:"16px", color:"#1e3a8a", fontWeight:"bold", textDecoration:"none"}}>
               ← {strings.go_to_shop}
             </a>
           </div>
-        ) : (
+        ) : tab === 'cart' ? (
           <div>
             <div style={{background:"white", borderRadius:"16px", padding:"16px", marginBottom:"24px"}}>
               {items.map((item) => (
@@ -351,7 +393,7 @@ export default function CartPage() {
               <div style={{marginBottom:"20px"}}>
                 <label style={{display:"block", fontSize:"14px", color:"#6b7280", marginBottom:"8px"}}>روش پرداخت</label>
                 <div style={{display:"flex", gap:"12px"}}>
-                  <button
+                  {onlineEnabled && <button
                     onClick={() => setPaymentMethod('online')}
                     style={{
                       flex:1, padding:"12px", borderRadius:"10px", border: paymentMethod === 'online' ? "2px solid #1e3a8a" : "1px solid #d1d5db",
@@ -359,8 +401,8 @@ export default function CartPage() {
                     }}
                   >
                     💳 پرداخت آنلاین
-                  </button>
-                  <button
+                  </button>}
+                  {codEnabled && <button
                     onClick={() => setPaymentMethod('cash_on_delivery')}
                     style={{
                       flex:1, padding:"12px", borderRadius:"10px", border: paymentMethod === 'cash_on_delivery' ? "2px solid #1e3a8a" : "1px solid #d1d5db",
@@ -368,7 +410,8 @@ export default function CartPage() {
                     }}
                   >
                     💵 پرداخت در محل
-                  </button>
+                  </button>}
+                  {!onlineEnabled && !codEnabled && <p style={{color:"#b91c1c", fontSize:"14px"}}>فعلاً امکان ثبت سفارش وجود ندارد؛ لطفاً بعداً دوباره تلاش کنید یا با پشتیبانی تماس بگیرید.</p>}
                 </div>
               </div>
 
@@ -376,16 +419,17 @@ export default function CartPage() {
 
               <button
                 onClick={handleCheckout}
-                disabled={submitting}
+                disabled={submitting || (!onlineEnabled && !codEnabled)}
                 style={{width:"100%", background:"#16a34a", color:"white", padding:"14px", borderRadius:"10px", border:"none", cursor:"pointer", fontSize:"16px", fontWeight:"bold", opacity: submitting ? 0.5 : 1}}
               >
                 {submitting ? strings.submitting_label : (paymentMethod === 'online' ? 'پرداخت و ثبت سفارش' : strings.checkout_btn)}
               </button>
             </div>
           </div>
-        )}
+        ) : null}
 
-        <PastPurchases onCartChanged={fetchCart} />
+        {/* شمارنده‌ی تب‌ها همیشه به‌روز باشد، حتی وقتی روی سبد فعلی هستید */}
+        {tab === 'cart' && <div style={{display:"none"}}><PurchasesPanel tab="waiting" onCounts={setCounts} onCartChanged={fetchCart} /></div>}
       </div>
     </main>
   );

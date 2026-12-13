@@ -11,6 +11,8 @@ import { openTechDoc } from '@/lib/docUrl';
 import { key as normKey } from '@/lib/importCore';
 import AddTechnicianModal from '@/components/admin/AddTechnicianModal';
 import { useSpecialties, techSpecs } from '@/lib/specialties';
+import { DEFAULT_CITIES } from '@/lib/siteTexts';
+import { useSiteList } from '@/lib/useSiteList';
 
 type Seller = { id: string; shop_name: string; phone: string; city: string; is_approved: boolean; };
 type Product = { id: string; name: string; category: string; price: number; stock: number; };
@@ -40,13 +42,6 @@ const specialtyMap: Record<string, string> = {
   appliance_repair: 'تعمیرکار لوازم خانگی',
 };
 
-const iranCitiesList = [
-  'تهران', 'مشهد', 'اصفهان', 'کرج', 'شیراز', 'تبریز', 'قم', 'اهواز',
-  'کرمانشاه', 'رشت', 'ارومیه', 'زاهدان', 'کرمان', 'همدان', 'یزد',
-  'اردبیل', 'بندرعباس', 'اراک', 'ساری', 'سنندج', 'گرگان', 'قزوین',
-  'خرم‌آباد', 'زنجان', 'شهرکرد', 'بیرجند', 'بجنورد', 'ایلام', 'بوشهر',
-  'سمنان', 'یاسوج',
-];
 
 const managementLinks = [
   { href: '/admin/reports', icon: '📊', title: 'گزارش‌های کلی', color: '#16a34a', module: 'reports' },
@@ -62,6 +57,8 @@ const managementLinks = [
   { href: '/admin/policies', icon: '⚙️', title: 'سیاست‌ها و تنظیمات', color: '#374151', module: 'policies' },
   { href: '/help', icon: '📖', title: 'راهنمای سایت', color: '#2563eb', module: 'help' },
   { href: '/admin/sms', icon: '📱', title: 'پیامک‌ها و اعلان‌ها', color: '#0891b2', module: 'sms' },
+  { href: '/admin/broadcast', icon: '📣', title: 'ارسال اعلان به کاربران', color: '#0e7490', module: 'sms' },
+  { href: '/admin/site-texts', icon: '✏️', title: 'متن‌ها و محتوای سایت (صفحه‌ی اصلی، دستیار، شهرها)', color: '#7c3aed', module: 'policies' },
   { href: '/admin/backups', icon: '💾', title: 'پشتیبان‌گیری و بازیابی', color: '#0f766e', module: 'backups' },
   { href: '/admin/discounts', icon: '🎟️', title: 'کدهای تخفیف', color: '#dc2626', module: 'discounts' },
   { href: '/admin/finance', icon: '💰', title: 'سود و زیان', color: '#7c3aed', module: 'finance' },
@@ -90,7 +87,7 @@ const LINK_GROUPS: { title: string; icon: string; hrefs: string[] }[] = [
   { title: 'مالی و قیمت‌ها', icon: '💰', hrefs: ['/admin/finance-invoices', '/admin/settlement', '/admin/ledger', '/admin/payment-split', '/admin/finance', '/admin/risk'] },
   { title: 'فروشگاه', icon: '🛒', hrefs: ['/admin/inventory', '/admin/categories', '/admin/discounts', '/admin/advertisements'] },
   { title: 'محتوا و آموزش', icon: '📚', hrefs: ['/admin/about', '/admin/manage-academy', '/admin/manage-ai', '/help'] },
-  { title: 'سامانه، امنیت و تنظیمات', icon: '⚙️', hrefs: ['/admin/admins', '/admin/users-access', '/admin/history', '/admin/backups', '/admin/sms', '/admin/policies'] },
+  { title: 'سامانه، امنیت و تنظیمات', icon: '⚙️', hrefs: ['/admin/admins', '/admin/users-access', '/admin/history', '/admin/backups', '/admin/sms', '/admin/broadcast', '/admin/policies', '/admin/site-texts'] },
 ];
 const LINK_KEYWORDS: Record<string, string> = {
   '/admin/finance-invoices': 'shopping list فهرست بها قیمت خدمات نرخ فاکتور تأیید مالی پرداخت تکنسین واریز تقاضای وجه',
@@ -102,6 +99,8 @@ const LINK_KEYWORDS: Record<string, string> = {
   '/admin/risk': 'ریسک تبانی بازبینی استثنا تقلب',
   '/admin/policies': 'سیاست تنظیمات تأییدیه انتظامی سوء پیشینه اجباری',
   '/admin/sms': 'پیامک کاوه نگار الگو صف',
+  '/admin/broadcast': 'اعلان اطلاعیه ارسال همگانی اطلاع‌رسانی پیام به کاربران',
+  '/admin/site-texts': 'متن صفحه اصلی عنوان آمار نظر مشتریان دستیار هوشمند پرامپت شهرها برچسب اینماد محتوا',
   '/admin/orders': 'سفارش سابقه خرید حذف سفارش تستی آزمایشی سند اصلاحی پرداخت مشتری',
   '/admin/requests': 'درخواست تکنسین حذف هپی کال ارجاع',
   '/admin/technician-penalties': 'امتیاز منفی انصراف جریمه عملکرد',
@@ -134,6 +133,7 @@ export default function AdminPanel() {
   const [editForm, setEditForm] = useState({ full_name: '', phone: '', city: '', national_id: '', experience: '' });
   const [editSpecs, setEditSpecs] = useState<string[]>([]);
   const spec = useSpecialties();
+  const cityList = useSiteList('list.cities', DEFAULT_CITIES);
   const [editErr, setEditErr] = useState('');
   const [editMaxJobs, setEditMaxJobs] = useState('');
   const [addTechOpen, setAddTechOpen] = useState(false);
@@ -354,7 +354,7 @@ export default function AdminPanel() {
   const visibleTabs = tabs.filter((t) => can(myPerms.perms, tabModule[t.key], 'view'));
   const currentTab = visibleTabs.some((t) => t.key === activeTab) ? activeTab : ((visibleTabs[0]?.key || activeTab) as typeof activeTab);
 
-  const techCities = iranCitiesList;
+  const techCities = cityList;
   const techSpecialties = spec.list.filter((x) => x.is_active || techSpecialtyFilter === x.key).map((x) => x.key);
 
   const filteredTechnicians = (showArchivedTech ? archivedTechs : technicians).filter(t => {

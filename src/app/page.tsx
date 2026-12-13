@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase";
 import FadeInSection from "@/components/FadeInSection";
 import FloatingContactButton from "@/components/FloatingContactButton";
 import { resolveLink } from "@/lib/url";
+import { fetchSiteTexts, siteFlag, siteText } from "@/lib/siteTexts";
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -126,25 +127,8 @@ function renderAdRows(ads: Advertisement[]) {
   return rows;
 }
 
-const stats = [
-  { icon: '👥', value: '+۵۰۰۰', label: 'مشتری راضی' },
-  { icon: '📦', value: '+۱۲۰۰۰', label: 'سفارش موفق' },
-  { icon: '🔧', value: '+۳۰۰', label: 'تکنسین فعال' },
-  { icon: '⭐', value: '۵ سال', label: 'تجربه در صنعت' },
-];
-
-const whyVira = [
-  { icon: '⚡', title: 'سرعت بالا', desc: 'پاسخگویی و اعزام تکنسین در کوتاه‌ترین زمان ممکن' },
-  { icon: '🛡️', title: 'کیفیت تضمینی', desc: 'تجهیزات اصل با گارانتی معتبر' },
-  { icon: '💬', title: 'پشتیبانی ۲۴/۷', desc: 'دستیار هوشمند و تیم پشتیبانی همیشه در دسترس' },
-  { icon: '💰', title: 'قیمت منصفانه', desc: 'بهترین قیمت با تضمین کیفیت خدمات' },
-];
-
-const testimonials = [
-  { name: 'علی رضایی', role: 'مشتری فروشگاه', text: 'کیفیت تجهیزات عالی بود و تحویل خیلی سریع انجام شد. حتماً دوباره خرید می‌کنم.' },
-  { name: 'مریم احمدی', role: 'درخواست تکنسین', text: 'تکنسین اعزامی خیلی حرفه‌ای و مسلط بود. مشکل فیبر نوری‌مون رو سریع حل کرد.' },
-  { name: 'حسین کریمی', role: 'فروشنده همکار', text: 'همکاری با ویرا برام خیلی سودآور بوده. پشتیبانی فروشندگان عالیه.' },
-];
+const statIcons = ['👥', '📦', '🔧', '⭐'];
+const whyIcons = ['⚡', '🛡️', '💬', '💰'];
 
 export default async function Home() {
 
@@ -155,6 +139,15 @@ export default async function Home() {
     .eq("position", "home_top")
     .order("sort_order", { ascending: true });
 
+
+  // متن‌های صفحه‌ی اصلی از «متن‌ها و محتوای سایت» در پنل ادمین (/admin/site-texts) می‌آید
+  const tx = await fetchSiteTexts(supabase);
+  const st = (k: string) => siteText(tx, k);
+  const stats = [0, 1, 2, 3].map((i) => ({ icon: statIcons[i], value: st('home.stat' + (i + 1) + '_value'), label: st('home.stat' + (i + 1) + '_label') }));
+  const whyVira = [0, 1, 2, 3].map((i) => ({ icon: whyIcons[i], title: st('home.why' + (i + 1) + '_title'), desc: st('home.why' + (i + 1) + '_desc') }));
+  const testimonials = [0, 1, 2].map((i) => ({ name: st('home.testi' + (i + 1) + '_name'), role: st('home.testi' + (i + 1) + '_role'), text: st('home.testi' + (i + 1) + '_text') }));
+  const showStats = siteFlag(tx, 'home.show_stats');
+  const showTestimonials = siteFlag(tx, 'home.show_testimonials');
 
   return (
     <main className="min-h-screen bg-gray-100" dir="rtl">
@@ -240,7 +233,7 @@ export default async function Home() {
             fontSize:"60px",
             fontWeight:"bold"
           }}>
-            تامین ارتباط ویرا
+            {st('home.hero_title')}
           </h1>
 
           <p style={{
@@ -249,7 +242,7 @@ export default async function Home() {
             marginTop:"14px",
             fontWeight:"700"
           }}>
-            ویرا؛ مرجع هوشمند ارتباطات، آموزش، تجهیزات و خدمات فناوری ایران
+            {st('home.hero_sub')}
           </p>
 
           <p style={{
@@ -257,7 +250,7 @@ export default async function Home() {
             fontSize:"18px",
             marginTop:"10px"
           }}>
-            فیبر نوری، خودرو، خانه هوشمند و خدمات فنی
+            {st('home.hero_tagline')}
           </p>
 
         </div>
@@ -271,7 +264,8 @@ export default async function Home() {
       )}
 
       {/* بخش آمار */}
-      <FadeInSection>
+      {showStats && (
+<FadeInSection>
         <section style={{ maxWidth: '1100px', margin: '0 auto', padding: '56px 24px 0 24px' }}>
           <div style={{
             display: 'grid',
@@ -292,6 +286,7 @@ export default async function Home() {
           </div>
         </section>
       </FadeInSection>
+)}
 
       {/* ۵ بخش اصلی */}
       <FadeInSection>
@@ -390,7 +385,8 @@ export default async function Home() {
       </FadeInSection>
 
       {/* نظرات مشتریان */}
-      <FadeInSection>
+      {showTestimonials && (
+<FadeInSection>
         <section style={{ padding: '64px 24px' }}>
           <div style={{ maxWidth: '1100px', margin: '0 auto' }}>
             <h2 style={{ fontSize: '30px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'center', marginBottom: '40px' }}>
@@ -415,6 +411,7 @@ export default async function Home() {
           </div>
         </section>
       </FadeInSection>
+)}
 
       {/* نمادهای اعتماد */}
       <FadeInSection>
@@ -439,7 +436,7 @@ export default async function Home() {
               {/* اینماد */}
               <a
                 target="_blank"
-                href="https://trustseal.enamad.ir/?id=7789772&Code=4uPFXMVWCtVYLXdaEWMhkBYh5ruKyRbM"
+                href={st('home.enamad_url')}
                 rel="noopener noreferrer"
                 style={{
                   display: 'flex', alignItems: 'center', gap: '20px',

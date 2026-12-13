@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useMyPerms } from '@/lib/useMyPerms';
 import { can } from '@/lib/permissions';
 import { Modal, Field, badge, btn, fmtDate, inputStyle, useToast } from '@/components/admin/ui';
+import AdminCarts from '@/components/admin/AdminCarts';
 
 /**
  * مدیریت سفارش‌ها و سوابق خرید: جست‌وجو و فیلتر، تغییر وضعیت، حذف تکی/گروهی (مثلاً سفارش‌های آزمایشی).
@@ -13,7 +14,7 @@ import { Modal, Field, badge, btn, fmtDate, inputStyle, useToast } from '@/compo
 type Order = {
   id: string; user_id: string | null; full_name: string | null; phone: string | null; product_id: string | null;
   quantity: number | null; total_price: number | null; status: string | null; payment_status: string | null;
-  payment_method: string | null; payment_authority: string | null; created_at: string; products?: { name: string | null } | null;
+  payment_method: string | null; payment_authority: string | null; created_at: string; customer_hidden?: boolean | null; products?: { name: string | null } | null;
 };
 type DelRecord = { id: string; order_id: string; snapshot: any; reason: string; was_paid: boolean; restocked: boolean; deleted_at: string };
 
@@ -27,7 +28,7 @@ export default function AdminOrdersPage() {
   const canView = can(myPerms.perms, 'orders', 'view');
   const canDelete = isSuper || can(myPerms.perms, 'orders', 'delete');
 
-  const [tab, setTab] = useState<'orders' | 'deleted'>('orders');
+  const [tab, setTab] = useState<'orders' | 'carts' | 'deleted'>('orders');
   const [orders, setOrders] = useState<Order[]>([]);
   const [records, setRecords] = useState<DelRecord[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -46,7 +47,8 @@ export default function AdminOrdersPage() {
 
   const load = useCallback(async () => {
     const cols = 'id, user_id, full_name, phone, product_id, quantity, total_price, status, payment_status, payment_method, payment_authority, created_at';
-    let r: any = await supabase.from('orders').select(cols + ', products(name)').order('created_at', { ascending: false }).limit(1000);
+    let r: any = await supabase.from('orders').select(cols + ', customer_hidden, products(name)').order('created_at', { ascending: false }).limit(1000);
+    if (r.error) r = await supabase.from('orders').select(cols + ', products(name)').order('created_at', { ascending: false }).limit(1000);
     if (r.error) {
       r = await supabase.from('orders').select(cols).order('created_at', { ascending: false }).limit(1000);
       const list: Order[] = r.data || [];
@@ -87,9 +89,16 @@ export default function AdminOrdersPage() {
     const r = await supabase.from('orders').update({ status }).eq('id', o.id).select('id');
     if (r.error || !r.data || r.data.length === 0) { toast.show('err', 'تغییر وضعیت انجام نشد: ' + (r.error?.message || 'دسترسی لازم وجود ندارد')); return; }
     if (o.user_id) {
-      await supabase.from('notifications').insert({ user_id: o.user_id, title: 'وضعیت سفارش تغییر کرد', message: 'وضعیت سفارش شما به «' + (STATUS[status] || status) + '» تغییر یافت', link: '/purchase-history' });
+      await supabase.from('notifications').insert({ user_id: o.user_id, title: 'وضعیت سفارش تغییر کرد', message: 'وضعیت سفارش شما به «' + (STATUS[status] || status) + '» تغییر یافت', link: '/cart?tab=waiting' });
     }
     setOrders((cur) => cur.map((x) => (x.id === o.id ? { ...x, status } : x)));
+  }
+
+  async function unhide(o: Order) {
+    const r = await supabase.rpc('admin_unhide_orders', { p_ids: [o.id] });
+    if (r.error) { toast.show('err', /admin_unhide_orders/.test(r.error.message) ? 'ابتدا فایل SQL شماره‌ی ۲۹ را اجرا کنید' : r.error.message); return; }
+    setOrders((cur) => cur.map((x) => (x.id === o.id ? { ...x, customer_hidden: false } : x)));
+    toast.show('ok', 'سفارش دوباره در فهرست مشتری نمایش داده می‌شود.');
   }
 
   function openDelete(ids: string[]) { setDelIds(ids); setReason(''); setRestock(true); setForce(false); setMsg(''); }
@@ -137,7 +146,7 @@ export default function AdminOrdersPage() {
         </p>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-          {([['orders', 'سفارش‌ها (' + orders.length.toLocaleString('fa-IR') + ')'], ['deleted', 'حذف‌شده‌ها / اسناد اصلاحی (' + records.length.toLocaleString('fa-IR') + ')']] as const).map(([k, label]) => (
+          {([['orders', 'سفارش‌ها (' + orders.length.toLocaleString('fa-IR') + ')'], ['carts', 'سبدهای خرید مشتریان'], ['deleted', 'حذف‌شده‌ها / اسناد اصلاحی (' + records.length.toLocaleString('fa-IR') + ')']] as const).map(([k, label]) => (
             <button key={k} onClick={() => setTab(k)} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontWeight: 'bold', background: tab === k ? '#1e3a8a' : 'white', color: tab === k ? 'white' : '#1e3a8a' }}>{label}</button>
           ))}
         </div>
@@ -206,7 +215,11 @@ export default function AdminOrdersPage() {
                           {o.payment_status === 'paid' ? 'پرداخت‌شده' : o.payment_status === 'failed' ? 'ناموفق' : 'در انتظار'}
                         </span>
                       </td>
-                      <td style={td}>{canDelete && <button onClick={() => openDelete([o.id])} style={btn('#fee2e2', '#dc2626')}>حذف</button>}</td>
+                      <td style={td}>
+                        {o.customer_hidden && <span style={{ ...badge('#f3f4f6', '#6b7280'), marginLeft: 6 }}>پنهان‌شده توسط مشتری</span>}
+                        {o.customer_hidden && canDelete && <button onClick={() => unhide(o)} style={{ ...btn('#eef2ff', '#3730a3'), marginLeft: 6 }}>نمایش دوباره برای مشتری</button>}
+                        {canDelete && <button onClick={() => openDelete([o.id])} style={btn('#fee2e2', '#dc2626')}>حذف</button>}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -214,6 +227,8 @@ export default function AdminOrdersPage() {
             </div>
           </>
         )}
+
+        {tab === 'carts' && <AdminCarts canEdit={isSuper || can(myPerms.perms, 'orders', 'edit')} onToast={toast.show} />}
 
         {tab === 'deleted' && (
           <div style={{ background: 'white', borderRadius: 12, overflowX: 'auto' }}>

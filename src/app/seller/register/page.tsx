@@ -2,14 +2,10 @@
 
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { DEFAULT_CITIES } from '@/lib/siteTexts';
+import { useSiteList } from '@/lib/useSiteList';
 
-const iranCities = [
-  'تهران', 'مشهد', 'اصفهان', 'کرج', 'شیراز', 'تبریز', 'قم', 'اهواز',
-  'کرمانشاه', 'رشت', 'ارومیه', 'زاهدان', 'کرمان', 'همدان', 'یزد',
-  'اردبیل', 'بندرعباس', 'اراک', 'ساری', 'سنندج', 'گرگان', 'قزوین',
-  'خرم‌آباد', 'زنجان', 'شهرکرد', 'بیرجند', 'بجنورد', 'ایلام', 'بوشهر',
-  'سمنان', 'یاسوج',
-];
+const iranCitiesFallback = DEFAULT_CITIES;
 
 const commitmentText = `تعهدنامه همکاری با پلتفرم تامین ارتباط ویرا (فروشندگان)
 
@@ -49,6 +45,7 @@ export default function SellerRegister() {
   const [ownerName, setOwnerName] = useState('');
   const [phone, setPhone] = useState('');
   const [shopMobile, setShopMobile] = useState('');
+  const iranCities = useSiteList('list.cities', iranCitiesFallback);
   const [city, setCity] = useState('تهران');
   const [shopAddress, setShopAddress] = useState('');
   const [nationalId, setNationalId] = useState('');

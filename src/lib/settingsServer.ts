@@ -26,3 +26,19 @@ export async function getIntSetting(key: string, fallback: number): Promise<numb
   cache.set(key, { v, t: Date.now() });
   return v;
 }
+
+/** تنظیم روشن/خاموش (مثل shop_online_enabled)؛ اگر خوانده نشد، مقدار fallback. */
+export async function getBoolSetting(key: string, fallback: boolean): Promise<boolean> {
+  try {
+    const s = await supabaseAdmin.from('platform_settings').select('value').eq('key', key).maybeSingle();
+    let raw: any = s.data ? (s.data as any).value : undefined;
+    if (raw === undefined || raw === null) {
+      const d = await supabaseAdmin.from('platform_setting_defs').select('default_v').eq('key', key).maybeSingle();
+      raw = d.data ? (d.data as any).default_v : undefined;
+    }
+    if (raw === undefined || raw === null) return fallback;
+    return raw === true || raw === 'true';
+  } catch {
+    return fallback;
+  }
+}

@@ -2,15 +2,11 @@
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/lib/strings';
+import { DEFAULT_CITIES } from '@/lib/siteTexts';
+import { useSiteList } from '@/lib/useSiteList';
 import { useSpecialties } from '@/lib/specialties';
 
-const iranCities = [
-  'تهران', 'مشهد', 'اصفهان', 'کرج', 'شیراز', 'تبریز', 'قم', 'اهواز',
-  'کرمانشاه', 'رشت', 'ارومیه', 'زاهدان', 'کرمان', 'همدان', 'یزد',
-  'اردبیل', 'بندرعباس', 'اراک', 'ساری', 'سنندج', 'گرگان', 'قزوین',
-  'خرم‌آباد', 'زنجان', 'شهرکرد', 'بیرجند', 'بجنورد', 'ایلام', 'بوشهر',
-  'سمنان', 'یاسوج',
-];
+const iranCitiesFallback = DEFAULT_CITIES;
 
 const specialtiesFallback = [
   { value: 'copper_repair', label: 'رفع خرابی تلفن مسی' },
@@ -59,6 +55,7 @@ export default function TechnicianRegister() {
   // Step 1 - info
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const iranCities = useSiteList('list.cities', iranCitiesFallback);
   const [city, setCity] = useState('تهران');
   const [nationalId, setNationalId] = useState('');
   const [specialty, setSpecialty] = useState<string[]>([]);

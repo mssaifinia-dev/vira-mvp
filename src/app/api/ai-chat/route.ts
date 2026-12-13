@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { getIntSetting } from '@/lib/settingsServer';
+import { AI_PROMPT_DEFAULT, fetchSiteTexts, siteFlag, siteText } from '@/lib/siteTexts';
 
 // مدل‌های Groq به ترتیب اولویت — هر دو Production (نه preview) تا با تغییرات آینده‌ی Groq گیر نکنیم
 // لیست به‌روز مدل‌های فعال همیشه اینجاست: https://console.groq.com/docs/models
@@ -7,7 +9,7 @@ const GROQ_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 
 const REQUEST_TIMEOUT_MS = 15000; // بعد از ۱۵ ثانیه درخواست رو قطع کن، کاربر منتظر نمونه
 
-async function callGroq(apiKey: string, model: string, systemPrompt: string, message: string) {
+async function callGroq(apiKey: string, model: string, systemPrompt: string, message: string, maxTokens = 500) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -25,7 +27,7 @@ async function callGroq(apiKey: string, model: string, systemPrompt: string, mes
           { role: 'user', content: message },
         ],
         temperature: 0.3,
-        max_tokens: 500,
+        max_tokens: maxTokens,
       }),
       signal: controller.signal,
     });
@@ -61,10 +63,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'سرویس هوش مصنوعی تنظیم نشده' }, { status: 500 });
     }
 
+    // تنظیمات دستیار از پنل ادمین: روشن/خاموش، دستورالعمل اصلی (پرامپت)، تعداد سوال‌های متداول، طول پاسخ
+    let promptBase = AI_PROMPT_DEFAULT;
+    try {
+      const texts = await fetchSiteTexts(supabaseAdmin);
+      if (!siteFlag(texts, 'ai.enabled')) {
+        return NextResponse.json({ error: 'دستیار هوشمند فعلاً غیرفعال است؛ لطفاً با پشتیبانی تماس بگیرید.' }, { status: 503 });
+      }
+      const custom = siteText(texts, 'ai.system_prompt');
+      if (custom && custom.trim()) promptBase = custom;
+    } catch { /* پیش‌فرض */ }
+    const faqLimit = Math.max(0, await getIntSetting('ai_faq_limit', 30));
+    const maxTokens = Math.max(100, await getIntSetting('ai_max_tokens', 500));
+
     // بار گذاری سوالات متداول از دیتابیس برای context — اگر دیتابیس هم مشکل داشت، چت نباید کلاً بخوابه
     let faqContext = '';
     try {
-      const faqsRes = await supabaseAdmin.from('vira_faqs').select('question, answer').limit(30);
+      const faqsRes = await supabaseAdmin.from('vira_faqs').select('question, answer').limit(faqLimit);
       const faqs = faqsRes.data || [];
       faqContext =
         faqs.length > 0
@@ -75,27 +90,8 @@ export async function POST(req: NextRequest) {
       console.error('Vira AI: خطا در بارگذاری FAQ از Supabase، بدون context ادامه می‌دهیم', dbErr);
     }
 
-    const systemPrompt = `تو "ویرا هوشمند" هستی، دستیار هوش مصنوعی شرکت تامین ارتباط ویرا در ایران.
-
-⚠️ قانون مهم: همیشه فقط و فقط به زبان فارسی پاسخ بده. هرگز از کلمات یا حروف زبان‌های دیگر (چینی، هندی، عربی و غیره) استفاده نکن. اگر کلمه فنی انگلیسی لازم بود (مثل نام محصول)، فقط همان کلمه انگلیسی رعایت‌شده را بنویس، نه چیز دیگری.
-
-شرکت ویرا در این زمینه‌ها فعالیت می‌کند:
-- فروش تجهیزات فیبر نوری، شبکه، دوربین مداربسته و خانه هوشمند (بخش فروشگاه)
-- اعزام تکنسین برای رفع خرابی اینترنت، فیبر نوری، تلفن مسی، برق ساختمانی و صنعتی، خانه هوشمند، کانفیگ مودم
-- همکاری با فروشندگان سراسر کشور برای فروش تجهیزات نو و استوک
-- آکادمی آموزشی با دوره‌ها، ویدئوهای آموزشی (Vira TV)، مقالات فنی و انجمن کاربران
-
-کاربر فعلی: ${userType === 'technician' ? 'یک تکنسین است که ممکن است سوال فنی تخصصی بپرسد' : 'یک مشتری عادی است'}
-
-وظیفه تو:
-1. اگر سوال فنی درباره عیب‌یابی است (مثلاً مشکل اینترنت، فیبر نوری، شبکه، برق)، راهنمای گام‌به‌گام و دقیق بده.
-2. اگر سوال درباره خرید یا تجهیزات است، راهنمایی کن و به بخش فروشگاه سایت (/marketplace) ارجاع بده.
-3. اگر مشکل نیاز به تکنسین دارد، به کاربر بگو در بخش "درخواست تکنسین" (/technician) ثبت درخواست کند.
-4. اگر سوال آموزشی است، به آکادمی ویرا (/academy) ارجاع بده.
-5. همیشه مودب، دقیق و مفید باش. پاسخ‌ها را کوتاه و کاربردی نگه دار (حداکثر ۶-۸ خط).
-6. اگر نمی‌دانی، صادقانه بگو و پیشنهاد کن با پشتیبانی تماس بگیرد.
-
-${faqContext}`;
+    const userTypeText = userType === 'technician' ? 'یک تکنسین است که ممکن است سوال فنی تخصصی بپرسد' : 'یک مشتری عادی است';
+    const systemPrompt = promptBase.split('{{user_type}}').join(userTypeText) + '\n\n' + faqContext;
 
     let aiMessage: string | undefined;
     let lastError: any = null;
@@ -103,7 +99,7 @@ ${faqContext}`;
     // به ترتیب مدل‌ها امتحان می‌کنیم؛ اگر یکی 404 (مدل حذف‌شده) یا 5xx یا rate-limit داد، میریم سراغ بعدی
     for (const model of GROQ_MODELS) {
       try {
-        aiMessage = await callGroq(apiKey, model, systemPrompt, message);
+        aiMessage = await callGroq(apiKey, model, systemPrompt, message, maxTokens);
         if (aiMessage) {
           if (model !== GROQ_MODELS[0]) {
             console.warn(`Vira AI: مدل اصلی جواب نداد، با fallback (${model}) پاسخ داده شد`);

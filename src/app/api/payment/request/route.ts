@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { zpRequest } from '@/lib/zarinpal';
+import { getBoolSetting } from '@/lib/settingsServer';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,6 +17,11 @@ export async function POST(req: NextRequest) {
     if (!token) return NextResponse.json({ error: 'ابتدا وارد حساب کاربری شوید' }, { status: 401 });
     const { data: u, error: uErr } = await supabaseAdmin.auth.getUser(token);
     if (uErr || !u.user) return NextResponse.json({ error: 'نشست شما منقضی شده است' }, { status: 401 });
+
+    // ادمین می‌تواند پرداخت آنلاین را از «سیاست‌ها و تنظیمات» خاموش کند
+    if (!(await getBoolSetting('shop_online_enabled', true))) {
+      return NextResponse.json({ error: 'پرداخت آنلاین فعلاً غیرفعال است' }, { status: 403 });
+    }
 
     const body = await req.json();
     const orderIds: string[] = Array.isArray(body.orderIds) ? Array.from(new Set(body.orderIds.map(String))) as string[] : [];

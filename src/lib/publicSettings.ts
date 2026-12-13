@@ -21,3 +21,20 @@ export function usePublicSetting(key: string, fallback: number): number {
   }, [key]);
   return v;
 }
+
+/** تنظیم روشن/خاموش عمومی (مثلاً shop_online_enabled)؛ تا رسیدن پاسخ، fallback. */
+export function usePublicFlag(key: string, fallback: boolean): boolean {
+  const [v, setV] = useState<boolean>(fallback);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const r = await supabase.rpc('get_public_settings', { p_keys: [key] });
+      if (!alive || r.error || !r.data) return;
+      const x = (r.data as any)[key];
+      if (x === true || x === 'true') setV(true);
+      else if (x === false || x === 'false') setV(false);
+    })();
+    return () => { alive = false; };
+  }, [key]);
+  return v;
+}

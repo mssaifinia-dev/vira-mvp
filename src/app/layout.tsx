@@ -4,6 +4,7 @@ import './globals.css';
 import Navbar from '@/components/Navbar';
 import RegisterSW from '@/components/RegisterSW';
 import SmsPoker from '@/components/SmsPoker';
+import SiteTextsGate from '@/components/SiteTextsGate';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -44,8 +45,10 @@ export default function RootLayout({
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <RegisterSW />
         <SmsPoker />
-        <Navbar />
-        {children}
+        <SiteTextsGate>
+          <Navbar />
+          {children}
+        </SiteTextsGate>
       </body>
     </html>
   );
