@@ -61,8 +61,22 @@ export const allTextDefs = (): TextDef[] => [...SITE_TEXT_DEFS, ...stringDefs()]
 
 export type TextMap = Record<string, string>;
 
-/** خواندن همه‌ی متن‌های ذخیره‌شده (فقط ردیف‌های تغییرداده‌شده) */
-export async function fetchSiteTexts(client: any): Promise<TextMap> {
+let cache: { t: number; p: Promise<TextMap> } | null = null;
+/** بعد از ذخیره‌ی ادمین صدا زده می‌شود تا کش کوتاه‌مدت مرورگر پاک شود */
+export function invalidateSiteTexts() { cache = null; }
+
+/** خواندن همه‌ی متن‌های ذخیره‌شده (فقط ردیف‌های تغییرداده‌شده). در مرورگر ۱۵ ثانیه کش می‌شود. */
+export function fetchSiteTexts(client: any): Promise<TextMap> {
+  if (typeof window !== 'undefined') {
+    if (cache && Date.now() - cache.t < 15000) return cache.p;
+    const p = fetchSiteTextsRaw(client);
+    cache = { t: Date.now(), p };
+    return p;
+  }
+  return fetchSiteTextsRaw(client);
+}
+
+async function fetchSiteTextsRaw(client: any): Promise<TextMap> {
   try {
     const r = await client.from('site_texts').select('key, value');
     if (r.error || !r.data) return {};

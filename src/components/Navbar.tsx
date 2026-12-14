@@ -3,6 +3,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { fetchSiteTexts } from "@/lib/siteTexts";
+import { DEFAULT_NAV, parseNav, visibleNav, type NavItem } from "@/lib/navMenu";
 
 export default function Navbar() {
   const [user, setUser] = useState<any>(null);
@@ -10,9 +12,15 @@ export default function Navbar() {
   const [isSeller, setIsSeller] = useState(false);
   const [isTechnician, setIsTechnician] = useState(false);
   const [isSupervisor, setIsSupervisor] = useState(false);
+  const [navItems, setNavItems] = useState<NavItem[]>(DEFAULT_NAV);
 
   useEffect(() => {
     checkUser();
+    // منوی بالای سایت را ادمین از /admin/menu تنظیم می‌کند
+    fetchSiteTexts(supabase).then((m) => {
+      const custom = parseNav(m['nav.items']);
+      if (custom) setNavItems(custom);
+    });
   }, []);
 
   async function checkUser() {
@@ -162,43 +170,9 @@ export default function Navbar() {
             </Link>
           )}
 
-          <Link href="/marketplace" style={tabStyle}>فروشگاه</Link>
-          <Link href="/cart" style={tabStyle}>سبد خرید</Link>
-          {!isTechnician ? (
-            <Link href="/technician" style={tabStyle}>درخواست تکنسین</Link>
-          ) : null}
-          <Link href="/help" style={tabStyle}>راهنما</Link>
-          <Link href="/support" style={tabStyle}>پشتیبانی</Link>
-
-          {user ? (
-            <Link href="/notifications" style={{...tabStyle, position: "relative"}}>
-              🔔
-            </Link>
-          ) : null}
-
-          {user ? (
-            <Link href="/my-requests" style={tabStyle}>درخواست‌های من</Link>
-          ) : null}
-
-          {!isSeller ? (
-            <Link href="/seller/register" style={tabStyle}>فروشنده شو</Link>
-          ) : (
-            <Link href="/seller/dashboard" style={tabStyle}>داشبورد فروشنده</Link>
-          )}
-
-          {isTechnician ? (
-            <Link href="/technician/dashboard" style={tabStyle}>داشبورد تکنسین</Link>
-          ) : (
-            <Link href="/technician/register" style={tabStyle}>ثبت‌نام تکنسین</Link>
-          )}
-
-          {isSupervisor ? (
-            <Link href="/center" style={tabStyle}>پنل مرکز مخابراتی</Link>
-          ) : null}
-
-          {isAdmin ? (
-            <Link href="/admin" style={tabStyle}>پنل مدیریت</Link>
-          ) : null}
+          {visibleNav(navItems, { user: !!user, isTechnician, isSeller, isSupervisor, isAdmin }).map((it) => (
+            <Link key={it.id + it.href} href={it.href} style={it.href === '/notifications' ? { ...tabStyle, position: "relative" } : tabStyle}>{it.label}</Link>
+          ))}
 
         </div>
       </div>

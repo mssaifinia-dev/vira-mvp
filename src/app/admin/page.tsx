@@ -61,6 +61,7 @@ const managementLinks = [
   { href: '/help', icon: '📖', title: 'راهنمای سایت', color: '#2563eb', module: 'help' },
   { href: '/admin/sms', icon: '📱', title: 'پیامک‌ها و اعلان‌ها', color: '#0891b2', module: 'sms' },
   { href: '/admin/broadcast', icon: '📣', title: 'ارسال اعلان به کاربران', color: '#0e7490', module: 'sms' },
+  { href: '/admin/menu', icon: '🧭', title: 'منوی بالای سایت (آیتم‌ها و ترتیب)', color: '#6d28d9', module: 'policies' },
   { href: '/admin/site-texts', icon: '✏️', title: 'متن‌ها و محتوای سایت (صفحه‌ی اصلی، دستیار، شهرها)', color: '#7c3aed', module: 'policies' },
   { href: '/admin/backups', icon: '💾', title: 'پشتیبان‌گیری و بازیابی', color: '#0f766e', module: 'backups' },
   { href: '/admin/discounts', icon: '🎟️', title: 'کدهای تخفیف', color: '#dc2626', module: 'discounts' },
@@ -91,7 +92,7 @@ const LINK_GROUPS: { title: string; icon: string; hrefs: string[] }[] = [
   { title: 'مالی و قیمت‌ها', icon: '💰', hrefs: ['/admin/finance-invoices', '/admin/settlement', '/admin/ledger', '/admin/payment-split', '/admin/finance', '/admin/risk', '/admin/test-data'] },
   { title: 'فروشگاه', icon: '🛒', hrefs: ['/admin/inventory', '/admin/categories', '/admin/discounts', '/admin/advertisements'] },
   { title: 'محتوا و آموزش', icon: '📚', hrefs: ['/admin/about', '/admin/manage-academy', '/admin/manage-ai', '/help'] },
-  { title: 'سامانه، امنیت و تنظیمات', icon: '⚙️', hrefs: ['/admin/admins', '/admin/users-access', '/admin/history', '/admin/backups', '/admin/sms', '/admin/broadcast', '/admin/policies', '/admin/site-texts'] },
+  { title: 'سامانه، امنیت و تنظیمات', icon: '⚙️', hrefs: ['/admin/admins', '/admin/users-access', '/admin/history', '/admin/backups', '/admin/sms', '/admin/broadcast', '/admin/policies', '/admin/site-texts', '/admin/menu'] },
 ];
 const LINK_KEYWORDS: Record<string, string> = {
   '/admin/finance-invoices': 'shopping list فهرست بها قیمت خدمات نرخ فاکتور تأیید مالی پرداخت تکنسین واریز تقاضای وجه',
@@ -104,6 +105,7 @@ const LINK_KEYWORDS: Record<string, string> = {
   '/admin/policies': 'سیاست تنظیمات تأییدیه انتظامی سوء پیشینه اجباری',
   '/admin/sms': 'پیامک کاوه نگار الگو صف',
   '/admin/broadcast': 'اعلان اطلاعیه ارسال همگانی اطلاع‌رسانی پیام به کاربران',
+  '/admin/menu': 'منو نوار بالا ناوبری دکمه آیتم منو ترتیب منو افزودن دکمه',
   '/admin/site-texts': 'متن صفحه اصلی عنوان آمار نظر مشتریان دستیار هوشمند پرامپت شهرها برچسب اینماد محتوا',
   '/admin/orders': 'سفارش سابقه خرید حذف سفارش تستی آزمایشی سند اصلاحی پرداخت مشتری',
   '/admin/requests': 'درخواست تکنسین حذف هپی کال ارجاع',

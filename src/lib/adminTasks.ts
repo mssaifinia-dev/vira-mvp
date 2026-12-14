@@ -49,6 +49,7 @@ export const ADMIN_TASKS: AdminTask[] = [
   { group: 'محتوا و متن‌ها', task: 'تغییر متن صفحه‌ی اول (عنوان، آمار، «چرا ویرا»، نظر مشتریان، لینک اینماد)', where: 'متن‌ها و محتوای سایت', href: '/admin/site-texts', module: 'policies', keywords: 'متن صفحه اول اصلی عنوان آمار نظر مشتریان اینماد' },
   { group: 'محتوا و متن‌ها', task: 'تغییر دستورالعمل (پرامپت) یا روشن/خاموش‌کردن دستیار هوشمند', where: 'متن‌ها و محتوای سایت ← دستیار هوشمند', href: '/admin/site-texts', module: 'policies', keywords: 'دستیار هوشمند پرامپت vira ai هوش مصنوعی' },
   { group: 'محتوا و متن‌ها', task: 'تغییر فهرست شهرها یا برچسب‌ها و متن‌های عمومی سایت', where: 'متن‌ها و محتوای سایت', href: '/admin/site-texts', module: 'policies', keywords: 'شهرها برچسب متن سایت' },
+  { group: 'محتوا و متن‌ها', task: 'اضافه، حذف، تغییر نام یا ترتیب دکمه‌های منوی بالای سایت', where: 'منوی بالای سایت', href: '/admin/menu', module: 'policies', keywords: 'منو نوار بالا ناوبری دکمه آیتم ترتیب' },
   { group: 'محتوا و متن‌ها', task: 'ویرایش سوال‌های متداول دستیار (Vira AI)', where: 'Vira AI', href: '/admin/manage-ai', module: 'content', keywords: 'سوال متداول faq دستیار' },
   { group: 'محتوا و متن‌ها', task: 'افزودن مقاله، ویدیو، دوره یا فایل آموزشی؛ مدیریت پست‌های انجمن', where: 'آکادمی ویرا', href: '/admin/manage-academy', module: 'academy', keywords: 'آکادمی مقاله ویدیو دوره آموزش انجمن' },
   { group: 'محتوا و متن‌ها', task: 'ویرایش صفحه‌ی «درباره ما»', where: 'درباره ما', href: '/admin/about', module: 'content', keywords: 'درباره ما تماس' },

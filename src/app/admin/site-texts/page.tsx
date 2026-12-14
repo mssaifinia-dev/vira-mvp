@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useMyPerms } from '@/lib/useMyPerms';
 import { useToast } from '@/components/admin/ui';
-import { allTextDefs, fetchSiteTexts, textOf, type TextDef, type TextMap } from '@/lib/siteTexts';
+import { allTextDefs, fetchSiteTexts, invalidateSiteTexts, textOf, type TextDef, type TextMap } from '@/lib/siteTexts';
 
 /**
  * ویرایش همه‌ی متن‌ها و فهرست‌های سایت بدون تغییر کد: متن صفحه‌ی اصلی (از جمله آمار و نظرها)،
@@ -40,6 +40,7 @@ export default function SiteTextsPage() {
     const r = await supabase.rpc('admin_set_site_text', { p_key: d.key, p_value: value });
     setBusy('');
     if (r.error) { toast.show('err', /admin_set_site_text/.test(r.error.message) ? 'ابتدا فایل SQL شماره‌ی ۲۹ را اجرا کنید' : r.error.message); return; }
+    invalidateSiteTexts();
     setSaved((c) => ({ ...c, [d.key]: value }));
     setDraft((c) => { const n = { ...c }; delete n[d.key]; return n; });
     toast.show('ok', 'ذخیره شد؛ در بازدید بعدی کاربران دیده می‌شود.');
@@ -50,6 +51,7 @@ export default function SiteTextsPage() {
     const r = await supabase.rpc('admin_reset_site_text', { p_key: d.key });
     setBusy('');
     if (r.error) { toast.show('err', r.error.message); return; }
+    invalidateSiteTexts();
     setSaved((c) => { const n = { ...c }; delete n[d.key]; return n; });
     setDraft((c) => { const n = { ...c }; delete n[d.key]; return n; });
     toast.show('ok', 'به پیش‌فرض برگشت.');
