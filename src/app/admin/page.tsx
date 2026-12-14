@@ -13,6 +13,7 @@ import AddTechnicianModal from '@/components/admin/AddTechnicianModal';
 import { useSpecialties, techSpecs } from '@/lib/specialties';
 import { DEFAULT_CITIES } from '@/lib/siteTexts';
 import { friendlyDeleteError } from '@/lib/financialMessages';
+import { ADMIN_TASKS, QUICK_TASKS, searchTasks } from '@/lib/adminTasks';
 import { useSiteList } from '@/lib/useSiteList';
 
 type Seller = { id: string; shop_name: string; phone: string; city: string; is_approved: boolean; };
@@ -45,6 +46,7 @@ const specialtyMap: Record<string, string> = {
 
 
 const managementLinks = [
+  { href: '/admin/tasks', icon: '🧭', title: 'جدول کارها: می‌خواهم … انجام بدهم', color: '#1d4ed8', module: 'reports' },
   { href: '/admin/reports', icon: '📊', title: 'گزارش‌های کلی', color: '#16a34a', module: 'reports' },
   { href: '/admin/support', icon: '💬', title: 'پیام‌های پشتیبانی', color: '#1e3a8a', module: 'support' },
   { href: '/admin/sellers', icon: '🏪', title: 'مدیریت فروشندگان', color: '#0ea5e9', module: 'sellers' },
@@ -84,7 +86,7 @@ const managementLinks = [
 
 // دسته‌بندی منو و کلیدواژه‌های جست‌وجو (لینک‌هایی که اینجا نیامده باشند خودکار زیر «سایر» می‌روند)
 const LINK_GROUPS: { title: string; icon: string; hrefs: string[] }[] = [
-  { title: 'کار روزانه', icon: '⭐', hrefs: ['/admin/requests', '/admin/orders', '/admin/support', '/admin/sellers', '/admin/customers', '/admin/reports'] },
+  { title: 'کار روزانه', icon: '⭐', hrefs: ['/admin/tasks', '/admin/requests', '/admin/orders', '/admin/support', '/admin/sellers', '/admin/customers', '/admin/reports'] },
   { title: 'تکنسین‌ها و مراکز', icon: '🧰', hrefs: ['/admin?add=technician', '/admin/manage-services', '/admin/import', '/admin/specialties', '/admin/technician-penalties', '/admin/ftth-rules'] },
   { title: 'مالی و قیمت‌ها', icon: '💰', hrefs: ['/admin/finance-invoices', '/admin/settlement', '/admin/ledger', '/admin/payment-split', '/admin/finance', '/admin/risk', '/admin/test-data'] },
   { title: 'فروشگاه', icon: '🛒', hrefs: ['/admin/inventory', '/admin/categories', '/admin/discounts', '/admin/advertisements'] },
@@ -125,6 +127,17 @@ export default function AdminPanel() {
   const [showArchivedTech, setShowArchivedTech] = useState(false);
   const [editTech, setEditTech] = useState<Technician | null>(null);
   const [menuQ, setMenuQ] = useState('');
+  const [recents, setRecents] = useState<{ href: string; title: string }[]>([]);
+  useEffect(() => {
+    try { setRecents(JSON.parse(localStorage.getItem('vira_admin_recent') || '[]').slice(0, 5)); } catch { /* ignore */ }
+  }, []);
+  function rememberRecent(href: string, title: string) {
+    try {
+      const cur: { href: string; title: string }[] = JSON.parse(localStorage.getItem('vira_admin_recent') || '[]');
+      const next = [{ href, title: title.replace(/^[^\u0600-\u06FF]+/, '').slice(0, 40) }, ...cur.filter((x) => x.href !== href)].slice(0, 5);
+      localStorage.setItem('vira_admin_recent', JSON.stringify(next));
+    } catch { /* ignore */ }
+  }
   // حذف سفارش (فقط ادمین اصلی)
   const [selOrders, setSelOrders] = useState<string[]>([]);
   const [delOrders, setDelOrders] = useState<string[] | null>(null);
@@ -154,7 +167,10 @@ export default function AdminPanel() {
   useEffect(() => { checkAdmin(); }, []);
   useEffect(() => {
     // کارت «ثبت تکنسین جدید» با /admin?add=technician فرم را باز می‌کند
-    if (new URLSearchParams(window.location.search).get('add') === 'technician') { setActiveTab('technicians'); setAddTechOpen(true); }
+    const sp = new URLSearchParams(window.location.search);
+    const tabParam = sp.get('tab');
+    if (tabParam && ['orders', 'sellers', 'products', 'technicians', 'service'].includes(tabParam)) setActiveTab(tabParam as any);
+    if (sp.get('add') === 'technician') { setActiveTab('technicians'); setAddTechOpen(true); }
   }, []);
 
   async function checkAdmin() {
@@ -375,14 +391,14 @@ export default function AdminPanel() {
         {/* کارت‌های مدیریتی: دسته‌بندی‌شده + جست‌وجو */}
         <input
           value={menuQ} onChange={e => setMenuQ(e.target.value)}
-          placeholder="جست‌وجو در بخش‌ها: مثلاً «قیمت»، «اکسل»، «پیامک»، «مسدود»، «فاکتور»..."
+          placeholder="می‌خواهم … (مثلاً: حذف سفارش تستی، اضافه کردن تکنسین، تغییر عنوان صفحه اول، خاموش کردن پرداخت آنلاین)"
           style={{width:"100%", boxSizing:"border-box", padding:"12px 14px", border:"1px solid #d1d5db", borderRadius:"12px", fontSize:"14px", marginBottom:"16px"}}
         />
         {(() => {
           const visible = managementLinks.filter((l) => can(myPerms.perms, l.module, 'view'));
           const q = normKey(menuQ);
           const card = (link: typeof managementLinks[number], i: number) => (
-            <a key={link.href + i} href={link.href} style={{textDecoration:"none"}}>
+            <a key={link.href + i} href={link.href} onClick={() => rememberRecent(link.href, link.title)} style={{textDecoration:"none"}}>
               <div style={{
                 background:"white", borderRadius:"14px", padding:"16px", textAlign:"center",
                 boxShadow:"0 2px 8px rgba(0,0,0,0.08)", borderTop: `4px solid ${link.color}`, cursor:"pointer", height:"100%"
@@ -394,11 +410,24 @@ export default function AdminPanel() {
           );
           const grid = { display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(170px, 1fr))", gap:"12px", marginBottom:"22px" } as const;
           if (q) {
+            const foundTasks = searchTasks(menuQ, ADMIN_TASKS.filter((t) => !t.module || can(myPerms.perms, t.module, 'view')));
             const found = visible.filter((l) => normKey(l.title + ' ' + (LINK_KEYWORDS[l.href] || '')).includes(q));
             return (
               <div style={{marginBottom:"28px"}}>
-                <p style={{fontSize:"13px", color:"#6b7280", marginBottom:"10px"}}>{found.length} نتیجه</p>
+                {foundTasks.length > 0 && (
+                  <div style={{background:"white", borderRadius:"12px", marginBottom:"16px", overflow:"hidden"}}>
+                    <p style={{fontSize:"13px", color:"#6b7280", padding:"10px 14px 4px"}}>{foundTasks.length} کار پیدا شد</p>
+                    {foundTasks.slice(0, 12).map((t) => (
+                      <a key={t.task} href={t.href} onClick={() => rememberRecent(t.href, t.where)} style={{display:"block", padding:"10px 14px", borderTop:"1px solid #f3f4f6", textDecoration:"none"}}>
+                        <div style={{fontSize:"14px", color:"#1f2937", fontWeight:"bold", lineHeight:1.8}}>{t.task}</div>
+                        <div style={{fontSize:"12px", color:"#6b7280"}}>کجا: {t.where} ←</div>
+                      </a>
+                    ))}
+                  </div>
+                )}
+                {found.length > 0 && <p style={{fontSize:"13px", color:"#6b7280", marginBottom:"10px"}}>{found.length} بخش</p>}
                 <div style={grid}>{found.map(card)}</div>
+                {foundTasks.length === 0 && found.length === 0 && <p style={{fontSize:"13px", color:"#6b7280"}}>موردی پیدا نشد؛ <a href="/admin/tasks" style={{color:"#1d4ed8"}}>جدول کامل کارها</a> را ببینید.</p>}
               </div>
             );
           }
@@ -406,6 +435,19 @@ export default function AdminPanel() {
           const groups = [...LINK_GROUPS, { title: 'سایر', icon: '📌', hrefs: visible.filter((l) => !listed.has(l.href)).map((l) => l.href) }];
           return (
             <div style={{marginBottom:"12px"}}>
+              <div style={{display:"flex", flexWrap:"wrap", gap:"8px", marginBottom:"14px", alignItems:"center"}}>
+                <span style={{fontSize:"13px", color:"#6b7280"}}>کارهای پرتکرار:</span>
+                {QUICK_TASKS.filter((t) => !t.module || can(myPerms.perms, t.module, 'view')).map((t) => (
+                  <a key={t.href} href={t.href} onClick={() => rememberRecent(t.href, t.label)} style={{background:"white", border:"1px solid #d1d5db", borderRadius:"999px", padding:"6px 14px", fontSize:"13px", color:"#1f2937", textDecoration:"none"}}>{t.label}</a>
+                ))}
+                <a href="/admin/tasks" style={{fontSize:"13px", color:"#1d4ed8", textDecoration:"none"}}>جدول همه‌ی کارها ←</a>
+              </div>
+              {recents.length > 0 && (
+                <div style={{display:"flex", flexWrap:"wrap", gap:"8px", marginBottom:"14px", alignItems:"center"}}>
+                  <span style={{fontSize:"13px", color:"#6b7280"}}>آخرین بخش‌هایی که رفتید:</span>
+                  {recents.map((r) => <a key={r.href} href={r.href} style={{background:"#eef2ff", borderRadius:"999px", padding:"5px 12px", fontSize:"12px", color:"#3730a3", textDecoration:"none"}}>{r.title}</a>)}
+                </div>
+              )}
               {groups.map((g) => {
                 const items = g.hrefs.map((h) => visible.find((l) => l.href === h)).filter(Boolean) as typeof managementLinks;
                 if (items.length === 0) return null;
