@@ -435,8 +435,9 @@ export default async function Home() {
 
               {/* اینماد */}
               <a
+                referrerPolicy="origin"
                 target="_blank"
-                href={st('home.enamad_url')}
+                href="https://trustseal.enamad.ir/?id=9283409&Code=fxX5YARfIinM3sYX1yTWJcgaz0k7Cr6y"
                 rel="noopener noreferrer"
                 style={{
                   display: 'flex', alignItems: 'center', gap: '20px',
@@ -445,7 +446,8 @@ export default async function Home() {
                 }}
               >
                 <img
-                  src="/icons/enamad-logo.png"
+                  referrerPolicy="origin"
+                  src="https://trustseal.enamad.ir/logo.aspx?id=9283409&Code=fxX5YARfIinM3sYX1yTWJcgaz0k7Cr6y"
                   alt="نماد اعتماد الکترونیکی"
                   style={{ width: '90px', height: 'auto', objectFit: 'contain', cursor: 'pointer' }}
                 />
@@ -465,3 +467,4 @@ export default async function Home() {
     </main>
   );
 }
+
