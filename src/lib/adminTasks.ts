@@ -38,6 +38,7 @@ export const ADMIN_TASKS: AdminTask[] = [
   { group: 'مالی', task: 'انتخاب حالت تسویه پرداخت آنلاین (دستی / خودکار)', where: 'حالت تسویه پرداخت آنلاین', href: '/admin/payment-split', module: 'finance', keywords: 'تسهیم زرین پال خودکار دستی سقف مبلغ' },
   { group: 'مالی', task: 'دیدن سود و زیان و ثبت هزینه‌ها', where: 'سود و زیان', href: '/admin/finance', module: 'finance', keywords: 'سود زیان هزینه گزارش مالی' },
   { group: 'مالی', task: 'بررسی فاکتورهای مشکوک و ریسک تکنسین‌ها', where: 'ریسک فاکتورها و بازبینی', href: '/admin/risk', module: 'finance', keywords: 'ریسک تقلب مشکوک بازبینی' },
+  { group: 'مالی', task: 'ثبت سفارش‌های قدیمیِ فروشگاه (تحویل‌شده پیش از راه‌اندازی دفتر) در دفتر تسویه', where: 'ثبت سفارش‌های قدیمی فروشگاه در دفتر تسویه', href: '/admin/ledger-backfill', module: 'finance', keywords: 'سفارش قدیمی دفتر تسویه سهم فروشنده ثبت' },
   { group: 'مالی', task: 'پاک‌کردن سفارش/فاکتور/درخواست آزمایشیِ پرداخت‌شده (از فروش، دفتر تسویه و آرشیو مالیاتی)', where: 'پاک‌سازی داده‌های آزمایشی مالی', href: '/admin/test-data', module: 'policies', keywords: 'تستی آزمایشی پرداخت شده حذف مالیات فروش پاک سازی' },
   // فروشگاه
   { group: 'فروشگاه', task: 'افزودن یا ویرایش محصول، تغییر موجودی انبار', where: 'مدیریت انبار', href: '/admin/inventory', module: 'inventory', keywords: 'محصول انبار موجودی قیمت افزودن' },

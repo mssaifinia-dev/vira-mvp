@@ -22,6 +22,7 @@ const FIN_TABLES: Record<string, string> = { orders: 'سفارش', invoices: 'ف
 type DelRecord = { id: string; order_id: string; snapshot: any; reason: string; was_paid: boolean; restocked: boolean; deleted_at: string };
 
 const STATUS: Record<string, string> = { pending: 'در انتظار', confirmed: 'تأییدشده', shipped: 'ارسال‌شده', delivered: 'تحویل‌شده', cancelled: 'لغوشده' };
+const SELECTABLE = ['pending', 'confirmed', 'delivered', 'cancelled'];
 const money = (n: number | null) => Number(n || 0).toLocaleString('fa-IR');
 
 export default function AdminOrdersPage() {
@@ -212,7 +213,7 @@ export default function AdminOrdersPage() {
                       <td style={td}>{money(o.total_price)}</td>
                       <td style={td}>
                         <select value={o.status || 'pending'} onChange={(e) => setStatus(o, e.target.value)} style={{ fontSize: 12, border: '1px solid #d1d5db', borderRadius: 6, padding: 4 }}>
-                          {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                          {Object.entries(STATUS).filter(([k]) => SELECTABLE.includes(k) || k === (o.status || 'pending')).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                         </select>
                       </td>
                       <td style={td}>

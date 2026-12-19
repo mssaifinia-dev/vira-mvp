@@ -8,6 +8,7 @@ import RequestDetails from '@/components/RequestDetails';
 import RequestForm from '@/components/RequestForm';
 import DeleteRequestButton from '@/components/center/DeleteRequestButton';
 import HappyCallPanel from '@/components/center/HappyCallPanel';
+import CenterOverview from '@/components/CenterOverview';
 
 const OPEN = ['pending', 'assigned', 'accepted', 'in_progress'];
 
@@ -20,7 +21,7 @@ const statusLabels: Record<string, string> = {
   cancelled: 'لغوشده',
 };
 
-type Tab = 'pending' | 'active' | 'closed' | 'new';
+type Tab = 'pending' | 'active' | 'closed' | 'new' | 'overview';
 
 export default function CenterPanel() {
   const [loading, setLoading] = useState(true);
@@ -123,8 +124,13 @@ export default function CenterPanel() {
     { key: 'closed', label: 'بسته‌شده (' + groups.closed.length + ')' },
     { key: 'new', label: '+ ثبت درخواست جدید' },
   ];
+  // سرپرست منطقه (چند مرکز) و ادمین «عملکرد مراکز» را هم می‌بینند؛ فقط نظارت است
+  const centerCount = new Set(requests.map((r) => r.center_id).filter(Boolean)).size;
+  if (allowedCenterIds === null || (allowedCenterIds && allowedCenterIds.length > 1) || centerCount > 1) {
+    tabs.splice(3, 0, { key: 'overview', label: 'عملکرد مراکز' });
+  }
 
-  const list = tab === 'new' ? [] : groups[tab];
+  const list = tab === 'new' || tab === 'overview' ? [] : groups[tab];
 
   return (
     <main style={{ minHeight: '100vh', background: '#f3f4f6', padding: '32px 16px' }} dir="rtl">
@@ -164,13 +170,15 @@ export default function CenterPanel() {
           </div>
         )}
 
-        {tab !== 'new' && list.length === 0 && (
+        {tab === 'overview' && <CenterOverview requests={requests} />}
+
+        {tab !== 'new' && tab !== 'overview' && list.length === 0 && (
           <div style={{ background: 'white', borderRadius: '12px', padding: '32px', textAlign: 'center', color: '#9ca3af' }}>
             درخواستی در این بخش نیست
           </div>
         )}
 
-        {tab !== 'new' &&
+        {tab !== 'new' && tab !== 'overview' &&
           list.map((r) => (
             <div key={r.id} style={{ background: 'white', borderRadius: '12px', padding: '16px', marginBottom: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>

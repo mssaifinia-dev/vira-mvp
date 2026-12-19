@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { usePublicFlag } from '@/lib/publicSettings';
 
 /**
  * سوابق خرید داخل صفحه‌ی سبد خرید: «در انتظار دریافت»، «دریافت‌شده» و «لغوشده».
@@ -46,6 +47,8 @@ export default function PurchasesPanel({ tab, onCounts, onCartChanged }: {
   const [error, setError] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busyKey, setBusyKey] = useState('');
+  // مثل فروشگاه‌های بزرگ، وضعیت «تحویل‌شده» را فروشگاه ثبت می‌کند؛ مدیر می‌تواند دکمه‌ی «دریافت کردم» را هم روشن کند
+  const canConfirm = usePublicFlag('shop_customer_confirm_receipt', false);
 
   const load = useCallback(async () => {
     const u = (await supabase.auth.getUser()).data.user;
@@ -175,7 +178,7 @@ export default function PurchasesPanel({ tab, onCounts, onCartChanged }: {
       {shown.map((p) => {
         const pay = payOf(p.rows);
         const canCancel = p.rows.some((r) => r.status === 'pending') && p.rows.every((r) => r.status !== 'pending' || r.payment_status !== 'paid');
-        const canReceive = p.rows.some((r) => r.status === 'confirmed' || r.status === 'shipped');
+        const canReceive = canConfirm && p.rows.some((r) => r.status === 'confirmed' || r.status === 'shipped');
         const sts = Array.from(new Set(p.rows.map((r) => statusLabel[r.status || ''] || r.status || 'نامشخص')));
         return (
           <div key={p.key} style={{ background: 'white', borderRadius: 12, padding: 16, marginBottom: 12, boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
@@ -191,6 +194,7 @@ export default function PurchasesPanel({ tab, onCounts, onCartChanged }: {
               {canReceive && <button disabled={busyKey !== ''} onClick={() => run(p, 'received')} style={btn('#d1fae5', '#065f46')}>{busyKey === p.key + 'received' ? '...' : '✓ دریافت کردم'}</button>}
               {canCancel && <button disabled={busyKey !== ''} onClick={() => run(p, 'cancel')} style={btn('#fee2e2', '#dc2626')}>{busyKey === p.key + 'cancel' ? '...' : 'لغو سفارش'}</button>}
               <button disabled={busyKey !== ''} onClick={() => addAgain(p)} style={btn('#eef2ff', '#3730a3')}>{busyKey === p.key + 'again' ? '...' : 'افزودن دوباره به سبد (خرید بعدی)'}</button>
+              {p.tab === 'waiting' && <a href="/support" style={{ ...btn('#fff7ed', '#c2410c'), textDecoration: 'none', display: 'inline-block' }}>گزارش مشکل در سفارش</a>}
               {p.tab !== 'waiting' && (
                 <button disabled={busyKey !== ''} onClick={() => hide(p.rows.map((r) => r.id), 'این مورد از فهرست شما حذف شود؟ (سابقه برای پشتیبانی محفوظ می‌ماند)')} style={btn('#f3f4f6', '#6b7280')}>حذف از فهرست من</button>
               )}

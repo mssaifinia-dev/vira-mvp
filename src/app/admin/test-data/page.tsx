@@ -36,7 +36,7 @@ export default function TestDataPage() {
   const [q, setQ] = useState('');
   const [onlyPaid, setOnlyPaid] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
-  const [impact, setImpact] = useState<{ total: number; tables: Record<string, number> } | null>(null);
+  const [impact, setImpact] = useState<{ total: number; tables: Record<string, number>; tax_snapshots?: number } | null>(null);
   const [reason, setReason] = useState('');
   const [restock, setRestock] = useState(true);
   const [agree, setAgree] = useState(false);
@@ -157,6 +157,11 @@ export default function TestDataPage() {
               <ul style={{ margin: '0 20px', padding: 0, fontSize: 13, lineHeight: 2.1 }}>
                 {Object.entries(impact.tables).map(([t, n]) => <li key={t}>{tableLabel(t)}: <b>{Number(n).toLocaleString('fa-IR')}</b></li>)}
               </ul>
+              {Number(impact.tax_snapshots || 0) > 0 && (
+                <div style={{ background: '#fef3c7', color: '#92400e', borderRadius: 10, padding: 10, fontSize: 13, lineHeight: 1.9, marginTop: 10 }}>
+                  توجه: {Number(impact.tax_snapshots).toLocaleString('fa-IR')} نسخه‌ی «آرشیو مالیاتی» که قبلاً ساخته‌اید شامل این موارد است. نسخه‌های آرشیو مالیاتی طبق طراحی تغییرناپذیرند و با این ابزار پاک نمی‌شوند؛ بعد از پاک‌سازی، برای همان بازه یک نسخه‌ی جدید و درست بسازید (دفتر تسویه ← آرشیو مالیاتی).
+                </div>
+              )}
               <label style={{ display: 'block', fontSize: 13, color: '#374151', marginTop: 12 }}>دلیل *
                 <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="مثلاً: تست پرداخت آنلاین" style={{ ...inputStyle, marginTop: 4 }} />
               </label>
