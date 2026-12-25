@@ -43,7 +43,7 @@ async function postJson(url: string, body: string, headers: Record<string, strin
   }
 }
 
-async function call(action: 'request' | 'verify', payload: Record<string, unknown>): Promise<ZpResult> {
+async function call(action: 'request' | 'verify', payload: Record<string, unknown>, sandboxFlag?: boolean): Promise<ZpResult> {
   const mode = zarinpalMode();
   if (mode === 'none') return { configError: true };
 
@@ -64,7 +64,8 @@ async function call(action: 'request' | 'verify', payload: Record<string, unknow
         throw new Error('bad proxy response');
       }
 
-      const sandbox = process.env.ZARINPAL_SANDBOX === 'true';
+      // حالت آزمایشی روشن است اگر متغیر محیطی ZARINPAL_SANDBOX=true یا تیک «آزمایشی» در /admin/payment-gateways روشن باشد
+      const sandbox = process.env.ZARINPAL_SANDBOX === 'true' || sandboxFlag === true;
       const base = sandbox ? 'https://sandbox.zarinpal.com' : 'https://payment.zarinpal.com';
       const body = JSON.stringify({ merchant_id: process.env.ZARINPAL_MERCHANT_ID, ...payload });
       const r = await postJson(`${base}/pg/v4/payment/${action}.json`, body, {}, 14000);
@@ -84,17 +85,17 @@ async function call(action: 'request' | 'verify', payload: Record<string, unknow
 export type ZpWage = { iban: string; amount: number; description: string };
 
 /** ساخت تراکنش. amountRial: ریال (تومان × ۱۰). wages: تسهیم شناور (شبا، مبلغ ریال، توضیح) */
-export function zpRequest(p: { amountRial: number; callbackUrl: string; description: string; mobile?: string; wages?: ZpWage[] }) {
+export function zpRequest(p: { amountRial: number; callbackUrl: string; description: string; mobile?: string; wages?: ZpWage[]; sandbox?: boolean }) {
   return call('request', {
     amount: p.amountRial,
     callback_url: p.callbackUrl,
     description: p.description,
     metadata: p.mobile ? { mobile: p.mobile } : undefined,
     wages: p.wages && p.wages.length > 0 ? p.wages : undefined,
-  });
+  }, p.sandbox);
 }
 
 /** تأیید تراکنش (idempotent: کد ۱۰۱ یعنی قبلاً تأیید شده) */
-export function zpVerify(p: { amountRial: number; authority: string }) {
-  return call('verify', { amount: p.amountRial, authority: p.authority });
+export function zpVerify(p: { amountRial: number; authority: string; sandbox?: boolean }) {
+  return call('verify', { amount: p.amountRial, authority: p.authority }, p.sandbox);
 }

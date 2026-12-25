@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { adminRpc } from '@/lib/adminRpc';
 import { can } from '@/lib/permissions';
 import { useMyPerms } from '@/lib/useMyPerms';
+import { usePublicSetting } from '@/lib/publicSettings';
 import { Field, Modal, ReasonModal, badge, btn, downloadCsv, fmtDate, inputStyle, useToast } from '@/components/admin/ui';
 import { CreateInvoiceModal, DeleteInvoiceModal, EditInvoiceModal } from '@/components/admin/InvoiceAdminModals';
 import ShoppingListTools from '@/components/admin/ShoppingListTools';
@@ -37,6 +38,8 @@ export default function FinanceInvoicesPage() {
   const [prices, setPrices] = useState<any[]>([]);
   const [rules, setRules] = useState<any[]>([]);
   const [vat, setVat] = useState('10');
+  const vatMax = usePublicSetting('vat_max_percent', 30);
+  const ratingMaxPub = usePublicSetting('rating_max', 5);
 
   const [statusF, setStatusF] = useState('all');
   const [payoutF, setPayoutF] = useState('all');
@@ -442,7 +445,7 @@ export default function FinanceInvoicesPage() {
             <div style={{ background: 'white', borderRadius: 12, padding: 16, marginBottom: 12 }}>
               <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>نرخ ارزش افزوده</h3>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <input inputMode="decimal" value={vat} onChange={(e) => setVat(e.target.value)} style={{ ...inputStyle, width: 100 }} /> <span>درصد (پیش‌فرض ۱۰)</span>
+                <input inputMode="decimal" value={vat} onChange={(e) => setVat(e.target.value)} style={{ ...inputStyle, width: 100 }} /> <span>درصد (پیش‌فرض ۱۰؛ سقف مجاز {vatMax.toLocaleString('fa-IR')} که در «سیاست‌ها و تنظیمات» عوض می‌شود)</span>
                 {canManage ? <button onClick={saveVat} style={{ ...btn('#1e3a8a'), padding: '8px 16px', fontSize: 13 }}>ذخیره</button> : <span style={{ fontSize: 12, color: '#9ca3af' }}>تغییر نرخ نیاز به «مدیریت کامل» بخش مالی دارد</span>}
               </div>
             </div>
@@ -473,7 +476,7 @@ export default function FinanceInvoicesPage() {
             <div>صدور: {fmtDate(detail.issued_at || detail.created_at)}</div>
             <div>تأیید مشتری: {fmtDate(detail.customer_approved_at)}</div>
             <div>پرداخت مشتری: {detail.payment_status === 'paid' ? 'ثبت شده · ' + fmtDate(detail.customer_paid_at) : 'ثبت نشده'}</div>
-            <div>رضایت‌سنجی: {detail.rating ? detail.rating + ' از ۵' : '—'}{detail.feedback ? ' · ' + detail.feedback : ''}</div>
+            <div>رضایت‌سنجی: {detail.rating ? detail.rating + ' از ' + ratingMaxPub.toLocaleString('fa-IR') : '—'}{detail.feedback ? ' · ' + detail.feedback : ''}</div>
             <div>تأیید مالی: {fmtDate(detail.finance_approved_at)}</div>
             <div>روش تأیید مشتری: {detail.approved_via === 'sms_code' ? 'کد پیامکی مشتری ✓' : detail.approved_via === 'exception' ? 'استثنایی (بدون کد مشتری)' : detail.approved_via === 'happy_call' ? 'هپی‌کال' : detail.customer_approved_at ? 'خود مشتری در سایت' : '—'}</div>
             <div>درخواست وجه تکنسین: {detail.payout_requested_at ? fmtDate(detail.payout_requested_at) : '—'}</div>

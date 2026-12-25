@@ -9,6 +9,8 @@ import RequestForm from '@/components/RequestForm';
 import DeleteRequestButton from '@/components/center/DeleteRequestButton';
 import HappyCallPanel from '@/components/center/HappyCallPanel';
 import CenterOverview from '@/components/CenterOverview';
+import SupervisorDuties from '@/components/center/SupervisorDuties';
+import { usePublicSetting } from '@/lib/publicSettings';
 
 const OPEN = ['pending', 'assigned', 'accepted', 'in_progress'];
 
@@ -21,7 +23,7 @@ const statusLabels: Record<string, string> = {
   cancelled: 'لغوشده',
 };
 
-type Tab = 'pending' | 'active' | 'closed' | 'new' | 'overview';
+type Tab = 'pending' | 'active' | 'closed' | 'new' | 'overview' | 'duties';
 
 export default function CenterPanel() {
   const [loading, setLoading] = useState(true);
@@ -33,6 +35,9 @@ export default function CenterPanel() {
   const [pick, setPick] = useState<Record<string, string>>({});
   const [tab, setTab] = useState<Tab>('pending');
   const [error, setError] = useState('');
+  const [dutyCount, setDutyCount] = useState(0);
+  const [hasDuties, setHasDuties] = useState(false);
+  const regionalMin = usePublicSetting('supervisor_regional_min_centers', 2);
 
   const loadRequests = useCallback(async () => {
     const res = await supabase
@@ -70,6 +75,12 @@ export default function CenterPanel() {
       }
 
       loadCatalogMaps().then(setMaps);
+      // وظایف تعریف‌شده توسط ادمین برای سرپرست (تب «وظایف من» فقط وقتی وظیفه‌ای باشد دیده می‌شود)
+      supabase.rpc('supervisor_my_duties').then((d) => {
+        const list = d.error ? [] : ((d.data as any[]) || []);
+        setHasDuties(list.length > 0);
+        setDutyCount(list.filter((x: any) => !x.done_now || x.frequency === 'any').length);
+      });
       await loadRequests();
       setLoading(false);
     })();
@@ -126,11 +137,13 @@ export default function CenterPanel() {
   ];
   // سرپرست منطقه (چند مرکز) و ادمین «عملکرد مراکز» را هم می‌بینند؛ فقط نظارت است
   const centerCount = new Set(requests.map((r) => r.center_id).filter(Boolean)).size;
-  if (allowedCenterIds === null || (allowedCenterIds && allowedCenterIds.length > 1) || centerCount > 1) {
+  if (allowedCenterIds === null || (allowedCenterIds && allowedCenterIds.length >= Math.max(regionalMin, 1)) || centerCount >= Math.max(regionalMin, 2)) {
     tabs.splice(3, 0, { key: 'overview', label: 'عملکرد مراکز' });
   }
 
-  const list = tab === 'new' || tab === 'overview' ? [] : groups[tab];
+  if (hasDuties) tabs.push({ key: 'duties', label: 'وظایف من' + (dutyCount > 0 ? ' (' + dutyCount + ')' : '') });
+
+  const list = tab === 'new' || tab === 'overview' || tab === 'duties' ? [] : groups[tab];
 
   return (
     <main style={{ minHeight: '100vh', background: '#f3f4f6', padding: '32px 16px' }} dir="rtl">
@@ -171,14 +184,15 @@ export default function CenterPanel() {
         )}
 
         {tab === 'overview' && <CenterOverview requests={requests} />}
+        {tab === 'duties' && <SupervisorDuties onCount={setDutyCount} />}
 
-        {tab !== 'new' && tab !== 'overview' && list.length === 0 && (
+        {tab !== 'new' && tab !== 'overview' && tab !== 'duties' && list.length === 0 && (
           <div style={{ background: 'white', borderRadius: '12px', padding: '32px', textAlign: 'center', color: '#9ca3af' }}>
             درخواستی در این بخش نیست
           </div>
         )}
 
-        {tab !== 'new' && tab !== 'overview' &&
+        {tab !== 'new' && tab !== 'overview' && tab !== 'duties' &&
           list.map((r) => (
             <div key={r.id} style={{ background: 'white', borderRadius: '12px', padding: '16px', marginBottom: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>

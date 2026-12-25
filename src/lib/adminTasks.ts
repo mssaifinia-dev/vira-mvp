@@ -23,6 +23,7 @@ export const ADMIN_TASKS: AdminTask[] = [
   { group: 'کار روزانه', task: 'دیدن گزارش‌ها و آمار کلی', where: 'گزارش‌های کلی', href: '/admin/reports', module: 'reports', keywords: 'گزارش آمار' },
   // تکنسین‌ها
   { group: 'تکنسین‌ها', task: 'ثبت یک تکنسین جدید با فرم (بدون اکسل)', where: 'ثبت تکنسین جدید', href: '/admin?add=technician', module: 'technicians', keywords: 'افزودن تکنسین جدید ثبت نام فرم' },
+  { group: 'تکنسین‌ها', task: 'تعریف یا ویرایش وظایف سرپرست منطقه (نظارت، بررسی، تأیید، گزارش) و دیدن نتیجه‌ها', where: 'وظایف سرپرست منطقه', href: '/admin/supervisor-duties', module: 'centers', keywords: 'سرپرست منطقه وظیفه وظایف بررسی تأیید گزارش مرکز' },
   { group: 'تکنسین‌ها', task: 'ثبت‌نام گروهی تکنسین‌ها با فایل اکسل', where: 'ورود گروهی با اکسل', href: '/admin/import', module: 'import', keywords: 'اکسل گروهی ورود تکنسین سرپرست مرکز' },
   { group: 'تکنسین‌ها', task: 'ویرایش، تأیید یا بایگانی تکنسین', where: 'پنل اصلی ← تب «تکنسین‌ها»', href: '/admin?tab=technicians', module: 'technicians', keywords: 'ویرایش تأیید بایگانی تکنسین حذف' },
   { group: 'تکنسین‌ها', task: 'ثبت تأییدیه انتظامی (گواهی عدم سوءپیشینه) برای تکنسین', where: 'تب «تکنسین‌ها» ← «ویرایش» ← تأییدیه انتظامی', href: '/admin?tab=technicians', module: 'technicians', keywords: 'تأییدیه انتظامی سوءپیشینه گواهی مدارک' },
@@ -35,7 +36,8 @@ export const ADMIN_TASKS: AdminTask[] = [
   { group: 'مالی', task: 'تغییر قیمت خدمات، ویرایش/ابطال/حذف فاکتور، تأیید دریافت وجه', where: 'فاکتورهای خدمات و تسویه تکنسین‌ها', href: '/admin/finance-invoices', module: 'finance', keywords: 'فاکتور قیمت فهرست بها ابطال حذف دریافت وجه تسویه' },
   { group: 'مالی', task: 'تعیین سهم تکنسین، شرکت، شرکا و پورسانت (تقسیم درآمد)', where: 'تقسیم درآمد و ذی‌نفعان', href: '/admin/settlement', module: 'finance', keywords: 'تقسیم درآمد پورسانت شریک ذی نفع سهم' },
   { group: 'مالی', task: 'دیدن دفتر تسویه، ثبت پرداخت به ذی‌نفع، آرشیو مالیاتی', where: 'دفتر تسویه و آرشیو مالیاتی', href: '/admin/ledger', module: 'finance', keywords: 'دفتر تسویه واریز پرداخت مالیات آرشیو' },
-  { group: 'مالی', task: 'انتخاب حالت تسویه پرداخت آنلاین (دستی / خودکار)', where: 'حالت تسویه پرداخت آنلاین', href: '/admin/payment-split', module: 'finance', keywords: 'تسهیم زرین پال خودکار دستی سقف مبلغ' },
+  { group: 'مالی', task: 'انتخاب حالت تسویه پرداخت آنلاین (دستی / خودکار) برای فاکتور خدمات و سفارش‌های فروشگاه', where: 'حالت تسویه پرداخت آنلاین', href: '/admin/payment-split', module: 'finance', keywords: 'تسهیم زرین پال خودکار دستی سقف مبلغ فروشنده فروشگاه' },
+  { group: 'مالی', task: 'فعال/غیرفعال‌کردن درگاه پرداخت، تعیین اولویت، افزودن درگاه دوم، انتخاب درگاه توسط مشتری', where: 'درگاه‌های پرداخت', href: '/admin/payment-gateways', module: 'finance', keywords: 'درگاه پرداخت زرین پال درگاه دوم اولویت جایگزین آزمایشی سندباکس' },
   { group: 'مالی', task: 'دیدن سود و زیان و ثبت هزینه‌ها', where: 'سود و زیان', href: '/admin/finance', module: 'finance', keywords: 'سود زیان هزینه گزارش مالی' },
   { group: 'مالی', task: 'بررسی فاکتورهای مشکوک و ریسک تکنسین‌ها', where: 'ریسک فاکتورها و بازبینی', href: '/admin/risk', module: 'finance', keywords: 'ریسک تقلب مشکوک بازبینی' },
   { group: 'مالی', task: 'ثبت سفارش‌های قدیمیِ فروشگاه (تحویل‌شده پیش از راه‌اندازی دفتر) در دفتر تسویه', where: 'ثبت سفارش‌های قدیمی فروشگاه در دفتر تسویه', href: '/admin/ledger-backfill', module: 'finance', keywords: 'سفارش قدیمی دفتر تسویه سهم فروشنده ثبت' },

@@ -5,6 +5,8 @@ import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/lib/strings';
 import ZoomableImage from '@/components/ZoomableImage';
+import { useGatewayChoice } from '@/components/GatewayPicker';
+import { usePublicSetting } from '@/lib/publicSettings';
 
 type Request = {
   id: string;
@@ -38,6 +40,9 @@ export default function TrackRequest() {
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
+  const gatewayChoice = useGatewayChoice('invoice');
+  const ratingMax = usePublicSetting('rating_max', 5);
+  const starList = Array.from({ length: Math.max(ratingMax, 1) }, function(_, i) { return i + 1; });
   const [payNotice, setPayNotice] = useState('');
   const [rating, setRating] = useState(0);
   const [feedback, setFeedback] = useState('');
@@ -96,7 +101,7 @@ export default function TrackRequest() {
       const res = await fetch('/api/payment/invoice/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (sess.data.session?.access_token || '') },
-        body: JSON.stringify({ invoiceId: invoice.id }),
+        body: JSON.stringify({ invoiceId: invoice.id, gateway: gatewayChoice.selected || undefined }),
       });
       const json = await res.json();
       if (!res.ok || !json.url) { alert(json.error || 'اتصال به درگاه ناموفق بود'); setPaying(false); return; }
@@ -240,6 +245,7 @@ export default function TrackRequest() {
               </div>
             ) : (
               <>
+              {gatewayChoice.node}
               <button
                 onClick={handleOnlinePay}
                 disabled={paying}
@@ -267,7 +273,7 @@ export default function TrackRequest() {
               <div style={{textAlign:"center"}}>
                 <p style={{fontWeight:"bold", color:"#16a34a"}}>{strings.thanks_feedback}</p>
                 <div style={{marginTop:"8px", fontSize:"24px"}}>
-                  {[1,2,3,4,5].map(function(n) {
+                  {starList.map(function(n) {
                     const filled = invoice && invoice.rating !== null && n <= invoice.rating;
                     return (
                       <span key={n} style={{color: filled ? "#f59e0b" : "#d1d5db"}}>★</span>
@@ -282,7 +288,7 @@ export default function TrackRequest() {
                 </p>
 
                 <div style={{display:"flex", justifyContent:"center", gap:"8px", marginBottom:"16px", fontSize:"32px"}}>
-                  {[1,2,3,4,5].map(function(n) {
+                  {starList.map(function(n) {
                     return (
                       <span
                         key={n}

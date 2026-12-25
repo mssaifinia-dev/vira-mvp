@@ -1,11 +1,18 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { zarinpalMode } from '@/lib/zarinpal';
+import { getGateway } from '@/lib/gateways/registry';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** بررسی سلامت مسیر پرداخت (بدون نمایش هیچ کلید یا آدرس داخلی). */
-export async function GET() {
+/** بررسی سلامت مسیر پرداخت (بدون نمایش هیچ کلید یا آدرس داخلی). بدون پارامتر: زرین‌پال؛ با ?gw=<کلید> درگاه دیگر. */
+export async function GET(req: NextRequest) {
+  const gwKey = (req.nextUrl.searchParams.get('gw') || 'zarinpal').trim();
+  if (gwKey !== 'zarinpal') {
+    const g = getGateway(gwKey);
+    if (!g) return NextResponse.json({ error: 'درگاه نامعتبر است' }, { status: 404 });
+    return NextResponse.json({ gateway: g.key, implemented: g.implemented, configured: g.isConfigured(), mode: g.mode() });
+  }
   const mode = zarinpalMode();
   if (mode !== 'proxy') return NextResponse.json({ mode, reachable: mode === 'direct' ? null : false });
   const url = (process.env.ZARINPAL_PROXY_URL || '').trim().replace(/\/+$/, '');

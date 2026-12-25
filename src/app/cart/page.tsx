@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { strings } from '@/lib/strings';
 import PurchasesPanel, { type PurchaseTab } from '@/components/PurchasesPanel';
 import { usePublicFlag } from '@/lib/publicSettings';
+import { useGatewayChoice } from '@/components/GatewayPicker';
 
 type CartItem = {
   id: string;
@@ -30,6 +31,7 @@ export default function CartPage() {
   const [paymentMethod, setPaymentMethod] = useState('online');
   // شیوه‌های پرداخت را ادمین از «سیاست‌ها و تنظیمات ← فروشگاه» روشن/خاموش می‌کند
   const onlineEnabled = usePublicFlag('shop_online_enabled', true);
+  const gatewayChoice = useGatewayChoice('shop');
   const codEnabled = usePublicFlag('shop_cod_enabled', true);
   useEffect(() => {
     if (!onlineEnabled && codEnabled && paymentMethod === 'online') setPaymentMethod('cash_on_delivery');
@@ -178,6 +180,7 @@ export default function CartPage() {
           body: JSON.stringify({
             orderIds,
             mobile: phone,
+            gateway: gatewayChoice.selected || undefined,
             description: `پرداخت سفارش ویرا - ${fullName}`,
           }),
         });
@@ -411,6 +414,7 @@ export default function CartPage() {
                   >
                     💵 پرداخت در محل
                   </button>}
+                  {paymentMethod === 'online' && gatewayChoice.node}
                   {!onlineEnabled && !codEnabled && <p style={{color:"#b91c1c", fontSize:"14px"}}>فعلاً امکان ثبت سفارش وجود ندارد؛ لطفاً بعداً دوباره تلاش کنید یا با پشتیبانی تماس بگیرید.</p>}
                 </div>
               </div>

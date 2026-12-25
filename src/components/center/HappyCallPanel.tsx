@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Modal, Field, inputStyle, btn } from '@/components/admin/ui';
+import { usePublicSetting } from '@/lib/publicSettings';
 
 const money = (n: any) => Number(n || 0).toLocaleString('fa-IR');
 
@@ -18,6 +19,7 @@ export default function HappyCallPanel({ requestId, requestNo, onDone }: { reque
   const [approved, setApproved] = useState(false);
   const [code, setCode] = useState('');
   const [rating, setRating] = useState('');
+  const ratingMax = usePublicSetting('rating_max', 5);
   const [feedback, setFeedback] = useState('');
   const [paid, setPaid] = useState(false);
   const [note, setNote] = useState('');
@@ -80,7 +82,7 @@ export default function HappyCallPanel({ requestId, requestNo, onDone }: { reque
                 مبلغ کل: <b>{money(inv.total_amount)}</b> تومان (قطعات {money(inv.parts_cost)} · دستمزد {money(inv.labor_cost)} · ایاب‌وذهاب {money(inv.transport_cost)})<br />
                 وضعیت: <b>{issued ? 'در انتظار تأیید مشتری' : inv.status === 'customer_approved' ? 'تأیید شده توسط مشتری' : inv.status}</b>
                 {' · '}پرداخت مشتری: <b>{inv.payment_status === 'paid' ? 'انجام شده' : 'ثبت نشده'}</b>
-                {hasRating && <> · امتیاز: <b>{inv.rating} از ۵</b></>}
+                {hasRating && <> · امتیاز: <b>{inv.rating} از {ratingMax.toLocaleString('fa-IR')}</b></>}
               </div>
               {flags.length > 0 && (
                 <div style={{ background: '#fef3c7', color: '#92400e', borderRadius: 10, padding: 10, fontSize: 12, lineHeight: 1.9, marginTop: 10 }}>
@@ -112,7 +114,7 @@ export default function HappyCallPanel({ requestId, requestNo, onDone }: { reque
                   <Field label="امتیاز رضایت مشتری">
                     <select value={rating} onChange={(e) => setRating(e.target.value)} style={inputStyle}>
                       <option value="">— ثبت نشود —</option>
-                      {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} از ۵</option>)}
+                      {Array.from({ length: ratingMax }, (_, i) => ratingMax - i).map((n) => <option key={n} value={n}>{n} از {ratingMax.toLocaleString('fa-IR')}</option>)}
                     </select>
                   </Field>
                   <Field label="نظر مشتری"><textarea rows={2} value={feedback} onChange={(e) => setFeedback(e.target.value)} style={inputStyle} /></Field>

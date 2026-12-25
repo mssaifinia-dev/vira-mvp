@@ -265,6 +265,13 @@ export default function AdminReportsPage() {
     let ratingSum = 0;
     let ratingNum = 0;
     let lowRatingNum = 0;
+    // امتیاز «کم»: از تنظیم low_rating_threshold (پیش‌فرض ۲)
+    let lowRatingTh = 2;
+    try {
+      const ls = await supabase.rpc('get_public_settings', { p_keys: ['low_rating_threshold'] });
+      const n = Number(String((ls.data as any)?.low_rating_threshold ?? '').replace(/"/g, ''));
+      if (!ls.error && Number.isFinite(n) && n >= 1) lowRatingTh = Math.round(n);
+    } catch { /* پیش‌فرض */ }
 
     for (let i = 0; i < invoices.length; i++) {
       const inv = invoices[i];
@@ -281,7 +288,7 @@ export default function AdminReportsPage() {
       if (inv.rating !== null && inv.rating !== undefined) {
         ratingSum += inv.rating;
         ratingNum += 1;
-        if (inv.rating <= 2) {
+        if (inv.rating <= lowRatingTh) {
           lowRatingNum += 1;
         }
       }
