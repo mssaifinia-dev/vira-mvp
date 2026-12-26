@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
       const { gw, row } = cand;
       // PAYMENT_CALLBACK_ORIGIN اختیاری است (مثلاً هنگام آزمایش روی لوکال: https://tamin-vira.ir)
       const callbackUrl = callbackUrlFor(process.env.PAYMENT_CALLBACK_ORIGIN || req.nextUrl.origin, '/api/payment/verify', row.key);
-      const basePay = { amountRial, callbackUrl, description: description || 'خرید از ویرا', mobile: mobile || undefined, sandbox: row.sandbox };
+      const basePay = { amountRial, callbackUrl, description: description || 'خرید از ویرا', mobile: mobile || undefined, sandbox: row.sandbox, route: row.connection_mode };
 
       let wages: GwWage[] = [];
       let splitNote: string | null = null;
@@ -106,7 +106,7 @@ export async function POST(req: NextRequest) {
         for (const o of orders) {
           const perOrder = auto && Array.isArray(plan.per_order) ? plan.per_order.find((x: any) => String(x.order_id) === String(o.id)) : null;
           const full: Record<string, unknown> = {
-            payment_authority: authority, payment_gateway: row.key,
+            payment_authority: authority, payment_gateway: row.key, payment_route: zr.route ?? null,
             payment_split_mode: auto && perOrder ? 'auto' : 'manual',
             payment_split_note: splitNote,
             payment_wages: auto && perOrder ? perOrder.wages : null,
@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (zr.configError || zr.networkError) {
-        lastError = zr.configError ? 'درگاه پرداخت تنظیم نشده است' : 'ارتباط با درگاه پرداخت برقرار نشد؛ چند لحظه بعد دوباره تلاش کنید';
+        lastError = zr.message || (zr.configError ? 'درگاه پرداخت تنظیم نشده است' : 'ارتباط با درگاه پرداخت برقرار نشد؛ چند لحظه بعد دوباره تلاش کنید');
         lastStatus = zr.configError ? 500 : 502;
         continue; // درگاه بعدیِ فعال (اگر ادمین «جایگزین خودکار» را روشن گذاشته باشد)
       }

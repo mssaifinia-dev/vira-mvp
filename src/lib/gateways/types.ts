@@ -12,6 +12,7 @@ export type GwRequestInput = {
   mobile?: string;
   wages?: GwWage[];            // فقط برای درگاه‌هایی که supportsSplit دارند
   sandbox?: boolean;           // تیک «آزمایشی» همان درگاه در /admin/payment-gateways
+  route?: string | null;       // روش اتصال انتخاب‌شده‌ی ادمین (برای زرین‌پال: direct | proxy)
 };
 
 export type GwRequestResult = {
@@ -20,6 +21,7 @@ export type GwRequestResult = {
   startUrl?: string;           // آدرسی که مشتری به آن هدایت می‌شود
   code?: number | null;        // کد خطای درگاه (برای تشخیص رد شدن تسهیم)
   message?: string;
+  route?: string | null;       // روشی که این تراکنش با آن ساخته شد (روی سفارش/فاکتور ذخیره می‌شود تا تأیید با همان انجام شود)
   configError?: boolean;       // تنظیم‌های درگاه (کلید/آدرس) کامل نیست
   networkError?: boolean;      // ارتباط با درگاه برقرار نشد
 };
@@ -38,7 +40,7 @@ export interface PaymentGateway {
   isConfigured(): boolean;     // متغیرهای محیطی لازم ست شده‌اند؟
   mode(): string;              // برچسب حالت اتصال برای نمایش به ادمین (بدون هیچ کلید یا آدرس داخلی)
   request(p: GwRequestInput): Promise<GwRequestResult>;
-  verify(p: { amountRial: number; authority: string; sandbox?: boolean }): Promise<GwVerifyResult>;
+  verify(p: { amountRial: number; authority: string; sandbox?: boolean; route?: string | null }): Promise<GwVerifyResult>;
   /** پارامترهای بازگشت از درگاه به آدرس callback را می‌خواند */
   parseCallback(sp: URLSearchParams): { authority: string | null; ok: boolean };
 }

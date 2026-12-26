@@ -4,13 +4,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { adminFetch, adminRpc } from '@/lib/adminRpc';
 import { useMyPerms } from '@/lib/useMyPerms';
+import { can } from '@/lib/permissions';
 import { Field, Modal, badge, btn, inputStyle, useToast } from '@/components/admin/ui';
 
 type Row = {
   key: string; name: string; enabled: boolean; sort_order: number; sandbox: boolean;
-  use_for_shop: boolean; use_for_invoice: boolean; note: string | null;
+  use_for_shop: boolean; use_for_invoice: boolean; note: string | null; connection_mode?: 'direct' | 'proxy' | null;
 };
-type CodeStatus = { key: string; title: string; implemented: boolean; supportsSplit: boolean; configured: boolean; mode: string };
+type CodeStatus = { key: string; title: string; implemented: boolean; supportsSplit: boolean; configured: boolean; mode: string; routes?: { direct: boolean; proxy: boolean } };
 
 const empty: Row = { key: '', name: '', enabled: false, sort_order: 50, sandbox: false, use_for_shop: true, use_for_invoice: true, note: '' };
 
@@ -18,6 +19,9 @@ export default function PaymentGatewaysPage() {
   const toast = useToast();
   const mine = useMyPerms();
   const isSuper = !!(mine.perms && mine.perms.super);
+  const canRoute = isSuper || can(mine.perms, 'finance', 'edit');
+  const [routeHealth, setRouteHealth] = useState<any>(null);
+  const [routeBusy, setRouteBusy] = useState(false);
 
   const [rows, setRows] = useState<Row[]>([]);
   const [code, setCode] = useState<Record<string, CodeStatus>>({});
@@ -74,6 +78,25 @@ export default function PaymentGatewaysPage() {
     load();
   }
 
+  async function probeRoutes() {
+    setRouteBusy(true);
+    try {
+      const res = await fetch('/api/payment/health?probe=1', { cache: 'no-store' });
+      setRouteHealth(await res.json());
+    } catch { setRouteHealth({ error: true }); }
+    setRouteBusy(false);
+  }
+
+  async function setRoute(mode: 'direct' | 'proxy') {
+    const label = mode === 'direct' ? 'اتصال مستقیم به زرین‌پال' : 'اتصال از طریق سرور واسط آروان';
+    if (!confirm('روش اتصال به «' + label + '» تغییر کند؟\nپرداخت‌هایی که الان در جریان‌اند با همان روش قبلی خودشان تأیید می‌شوند و مشکلی پیدا نمی‌کنند.')) return;
+    const r = await adminRpc('admin_set_gateway_connection', { p_key: 'zarinpal', p_mode: mode });
+    if (!r.ok) { toast.show('err', r.error || 'ناموفق'); return; }
+    toast.show('ok', 'روش اتصال تغییر کرد.');
+    load();
+    probeRoutes();
+  }
+
   async function checkHealth(key: string) {
     setHealth((h) => ({ ...h, [key]: '...' }));
     try {
@@ -81,8 +104,8 @@ export default function PaymentGatewaysPage() {
       const j = await res.json();
       let text = 'نامشخص';
       if (key === 'zarinpal') {
-        text = j.mode === 'proxy' ? (j.reachable ? 'واسط ایرانی در دسترس است (' + (j.ms ?? '؟') + ' میلی‌ثانیه)' : 'واسط ایرانی پاسخ نمی‌دهد')
-          : j.mode === 'direct' ? 'حالت مستقیم (بدون واسط)' : 'تنظیم نشده';
+        await probeRoutes();
+        text = 'نتیجه‌ی بررسی روش‌ها را در کادر «روش اتصال» بالای جدول ببینید';
       } else {
         text = !j.implemented ? 'اسکلت است؛ هنوز کد اتصال ندارد' : j.configured ? 'تنظیمات کامل است (' + j.mode + ')' : 'متغیرهای محیطی کامل نیست';
       }
@@ -125,6 +148,43 @@ export default function PaymentGatewaysPage() {
             هیچ درگاهی فعال نیست؛ پرداخت آنلاین کار نمی‌کند (پرداخت در محل بدون تغییر است).
           </div>
         )}
+
+        {!loading && !missing && (() => {
+          const z = rows.find((x) => x.key === 'zarinpal');
+          if (!z) return null;
+          const zc = code['zarinpal'];
+          const sel = z.connection_mode || null;
+          const opt = (mode: 'direct' | 'proxy', title: string, desc: string) => {
+            const envOk = zc?.routes ? zc.routes[mode] : null;
+            const h = routeHealth && !routeHealth.error ? routeHealth[mode] : null;
+            return (
+              <label key={mode} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 12px', marginBottom: 8, borderRadius: 10, cursor: canRoute ? 'pointer' : 'default', border: '1px solid ' + (sel === mode ? '#1e3a8a' : '#e5e7eb'), background: sel === mode ? '#f8faff' : 'white' }}>
+                <input type="radio" name="zp-route" checked={sel === mode} disabled={!canRoute || sel === mode} onChange={() => setRoute(mode)} style={{ marginTop: 5 }} />
+                <span style={{ flex: 1 }}>
+                  <strong style={{ fontSize: 14 }}>{title}</strong>{sel === mode && <span style={badge('#dbeafe', '#1e40af')}>روش فعال</span>}
+                  <span style={{ display: 'block', fontSize: 13, color: '#6b7280', lineHeight: 1.9, marginTop: 2 }}>{desc}</span>
+                  <span style={{ display: 'block', marginTop: 4 }}>
+                    {envOk === null ? null : <span style={badge(envOk ? '#d1fae5' : '#fee2e2', envOk ? '#065f46' : '#991b1b')}>{envOk ? 'تنظیمات سرور کامل' : 'تنظیمات سرور ناقص'}</span>}
+                    {h ? <span style={badge(h.reachable ? '#d1fae5' : '#fee2e2', h.reachable ? '#065f46' : '#991b1b')}>{h.reachable ? 'در دسترس (' + (h.ms ?? '؟') + ' میلی‌ثانیه)' : 'در دسترس نیست'}</span> : null}
+                  </span>
+                </span>
+              </label>
+            );
+          };
+          return (
+            <div style={{ background: 'white', borderRadius: 12, padding: 16, marginBottom: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                <h2 style={{ fontSize: 16, fontWeight: 'bold' }}>تنظیمات درگاه پرداخت زرین‌پال — روش اتصال</h2>
+                <button onClick={probeRoutes} disabled={routeBusy} style={{ ...btn('#e5e7eb', '#111827'), opacity: routeBusy ? 0.6 : 1 }}>{routeBusy ? 'در حال بررسی...' : 'بررسی دسترسی'}</button>
+              </div>
+              {!sel && <p style={{ fontSize: 12, color: '#92400e', margin: '0 0 8px' }}>هنوز روشی انتخاب نشده؛ سیستم با روش قدیمی (واسط اگر تنظیم باشد، وگرنه مستقیم) کار می‌کند. فایل 41 را اجرا کنید یا یکی را انتخاب کنید.</p>}
+              {opt('direct', 'اتصال مستقیم به زرین‌پال (پیش‌فرض)', 'سرور ویرا مستقیم با زرین‌پال حرف می‌زند و به سرور آروان وابسته نیست. نیاز به ZARINPAL_MERCHANT_ID در تنظیمات سرور.')}
+              {opt('proxy', 'اتصال از طریق سرور واسط آروان', 'درخواست‌ها با امضای HMAC از سرور آروان (IP ثابت) می‌گذرند. اگر آروان قطع باشد پرداخت پیام خطای «ارتباط با سرور واسط برقرار نشد» می‌دهد.')}
+              {!canRoute && <p style={{ fontSize: 12, color: '#9ca3af' }}>فقط ادمین اصلی یا مدیر مالی دارای مجوز ویرایش می‌تواند روش را عوض کند.</p>}
+              <p style={{ fontSize: 12, color: '#6b7280', margin: '6px 0 0', lineHeight: 1.9 }}>هر تراکنش با روشی که هنگام ساخته‌شدنش فعال بوده ذخیره می‌شود و تأییدش هم با همان انجام می‌شود؛ پس عوض‌کردن روش، پرداخت‌های در جریان را خراب نمی‌کند.</p>
+            </div>
+          );
+        })()}
 
         {loading ? <p style={{ color: '#6b7280' }}>در حال بارگذاری...</p> : (
           <div style={{ background: 'white', borderRadius: 12, padding: 16, overflowX: 'auto' }}>

@@ -16,10 +16,21 @@ export type ZpResult = {
 const proxyUrl = () => (process.env.ZARINPAL_PROXY_URL || '').trim().replace(/\/+$/, '');
 const proxySecret = () => (process.env.ZARINPAL_PROXY_SECRET || '').trim();
 
+export type ZpRoute = 'direct' | 'proxy';
+
+/** هر روش اتصال جدا بررسی می‌شود (انتخاب روش از پنل ادمین: /admin/payment-gateways). */
+export function routeConfigured(route: ZpRoute): boolean {
+  if (route === 'proxy') return !!proxyUrl() && proxySecret().length >= 32;
+  return !!(process.env.ZARINPAL_MERCHANT_ID || '').trim();
+}
+
+/** روش قدیمی (بدون انتخاب ادمین): اگر واسط تنظیم باشد همان، وگرنه مستقیم. برای تراکنش‌های قدیمی و وقتی تنظیم ادمین هنوز نیست. */
 export function zarinpalMode(): 'proxy' | 'direct' | 'none' {
   if (proxyUrl()) return proxySecret().length >= 32 ? 'proxy' : 'none';
   return process.env.ZARINPAL_MERCHANT_ID ? 'direct' : 'none';
 }
+
+export const zpProxyBase = proxyUrl;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -43,8 +54,9 @@ async function postJson(url: string, body: string, headers: Record<string, strin
   }
 }
 
-async function call(action: 'request' | 'verify', payload: Record<string, unknown>, sandboxFlag?: boolean): Promise<ZpResult> {
-  const mode = zarinpalMode();
+async function call(action: 'request' | 'verify', payload: Record<string, unknown>, sandboxFlag?: boolean, route?: ZpRoute | null): Promise<ZpResult> {
+  // route مشخص (تنظیم ادمین یا ذخیره‌شده روی خود تراکنش) ← همان؛ وگرنه روش قدیمی
+  const mode: ZpRoute | 'none' = route ? (routeConfigured(route) ? route : 'none') : zarinpalMode();
   if (mode === 'none') return { configError: true };
 
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -85,17 +97,17 @@ async function call(action: 'request' | 'verify', payload: Record<string, unknow
 export type ZpWage = { iban: string; amount: number; description: string };
 
 /** ساخت تراکنش. amountRial: ریال (تومان × ۱۰). wages: تسهیم شناور (شبا، مبلغ ریال، توضیح) */
-export function zpRequest(p: { amountRial: number; callbackUrl: string; description: string; mobile?: string; wages?: ZpWage[]; sandbox?: boolean }) {
+export function zpRequest(p: { amountRial: number; callbackUrl: string; description: string; mobile?: string; wages?: ZpWage[]; sandbox?: boolean; route?: ZpRoute | null }) {
   return call('request', {
     amount: p.amountRial,
     callback_url: p.callbackUrl,
     description: p.description,
     metadata: p.mobile ? { mobile: p.mobile } : undefined,
     wages: p.wages && p.wages.length > 0 ? p.wages : undefined,
-  }, p.sandbox);
+  }, p.sandbox, p.route);
 }
 
 /** تأیید تراکنش (idempotent: کد ۱۰۱ یعنی قبلاً تأیید شده) */
-export function zpVerify(p: { amountRial: number; authority: string; sandbox?: boolean }) {
-  return call('verify', { amount: p.amountRial, authority: p.authority }, p.sandbox);
+export function zpVerify(p: { amountRial: number; authority: string; sandbox?: boolean; route?: ZpRoute | null }) {
+  return call('verify', { amount: p.amountRial, authority: p.authority }, p.sandbox, p.route);
 }

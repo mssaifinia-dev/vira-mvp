@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
   if (!cbOk) return NextResponse.redirect(`${back}?payment=failed`);
 
   // تأیید از خود درگاه (از طریق src/lib/gateways)
-  const vr = await gw.verify({ amountRial: Math.round(Number(inv.total_amount) * 10), authority, sandbox: await sandboxFlagFor(gw.key) });
+  const vr = await gw.verify({ amountRial: Math.round(Number(inv.total_amount) * 10), authority, sandbox: await sandboxFlagFor(gw.key), route: (inv as any).payment_route || null });
   if (vr.state === 'config') return NextResponse.redirect(`${back}?payment=failed`);
   // نتیجه نامعلوم (قطع ارتباط): «ناموفق» اعلام نمی‌کنیم؛ با بازگشت دوباره از درگاه دوباره تأیید می‌شود
   if (vr.state === 'unknown') return NextResponse.redirect(`${back}?payment=pending`);

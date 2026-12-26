@@ -7,13 +7,14 @@ export type GatewayScope = 'shop' | 'invoice';
 export type GatewayRow = {
   key: string; name: string; enabled: boolean; sort_order: number; sandbox: boolean;
   use_for_shop: boolean; use_for_invoice: boolean; note: string | null;
+  connection_mode: 'direct' | 'proxy' | null; // روش اتصال انتخاب‌شده‌ی ادمین؛ null = هنوز انتخاب نشده (روش قدیمی)
 };
 export type Candidate = { row: GatewayRow; gw: PaymentGateway };
 
 /** اگر جدول payment_gateways هنوز ساخته نشده (SQL 37) یا خالی است، همان رفتار قبلی: فقط زرین‌پال. */
 const FALLBACK: GatewayRow[] = [{
   key: DEFAULT_GATEWAY_KEY, name: 'زرین‌پال', enabled: true, sort_order: 1, sandbox: false,
-  use_for_shop: true, use_for_invoice: true, note: null,
+  use_for_shop: true, use_for_invoice: true, note: null, connection_mode: null,
 }];
 
 export async function loadGatewayRows(): Promise<GatewayRow[]> {
@@ -24,6 +25,7 @@ export async function loadGatewayRows(): Promise<GatewayRow[]> {
       key: String(x.key), name: String(x.name || x.key), enabled: !!x.enabled, sort_order: Number(x.sort_order) || 0,
       sandbox: !!x.sandbox, use_for_shop: x.use_for_shop !== false, use_for_invoice: x.use_for_invoice !== false,
       note: x.note ?? null,
+      connection_mode: x.connection_mode === 'proxy' ? 'proxy' : x.connection_mode === 'direct' ? 'direct' : null,
     }));
   } catch {
     return FALLBACK;

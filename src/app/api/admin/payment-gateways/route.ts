@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePerm } from '@/lib/serverAuth';
 import { GATEWAYS } from '@/lib/gateways/registry';
+import { routeConfigured } from '@/lib/zarinpal';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,7 @@ export async function POST(req: NextRequest) {
   const gateways = Object.values(GATEWAYS).map((g) => ({
     key: g.key, title: g.title, implemented: g.implemented, supportsSplit: g.supportsSplit,
     configured: g.isConfigured(), mode: g.mode(),
+    routes: g.key === 'zarinpal' ? { direct: routeConfigured('direct'), proxy: routeConfigured('proxy') } : undefined,
   }));
   return NextResponse.json({ ok: true, gateways });
 }

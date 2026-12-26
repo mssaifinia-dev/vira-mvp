@@ -72,7 +72,8 @@ export async function GET(req: NextRequest) {
   const amountRial = Math.round(totalToman * 10);
 
   // تأیید از خود درگاه (از طریق src/lib/gateways)
-  const vr = await gw.verify({ amountRial, authority, sandbox: await sandboxFlagFor(gw.key) });
+  // تأیید با همان روش اتصالی که تراکنش با آن ساخته شد (ستون payment_route)؛ خالی = تراکنش قدیمی ← روش قدیمی
+  const vr = await gw.verify({ amountRial, authority, sandbox: await sandboxFlagFor(gw.key), route: (orders[0] as any).payment_route || null });
   if (vr.state === 'config') { console.error('payment/verify: gateway not configured', gw.key); return go('pending'); }
   // نتیجه نامعلوم (قطع ارتباط): پرداخت را «ناموفق» ثبت نمی‌کنیم؛ با بازگشت دوباره‌ی کاربر دوباره تأیید می‌شود
   if (vr.state === 'unknown') return go('pending');
