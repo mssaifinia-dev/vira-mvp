@@ -13,11 +13,45 @@ export type PurchaseTab = 'waiting' | 'received' | 'cancelled';
 type Row = {
   id: string; product_id: string | null; quantity: number | null; total_price: number | null; status: string | null;
   payment_status: string | null; payment_method: string | null; payment_authority: string | null; created_at: string;
+  carrier_key?: string | null; tracking_code?: string | null; ship_date?: string | null; customer_note?: string | null; shipped_at?: string | null;
   products?: { name: string | null } | null;
 };
+type Carrier = { key: string; name: string; tracking_url_template: string | null };
 type Purchase = { key: string; created_at: string; rows: Row[]; total: number; tab: PurchaseTab };
 
-const statusLabel: Record<string, string> = { pending: 'در انتظار تأیید', confirmed: 'تأییدشده', shipped: 'ارسال‌شده', delivered: 'تحویل‌شده', cancelled: 'لغوشده' };
+const statusLabel: Record<string, string> = {
+  pending: 'در انتظار تأیید', confirmed: 'پرداخت موفق، در انتظار آماده‌سازی', processing: 'در حال آماده‌سازی', preparing: 'در حال آماده‌سازی',
+  ready_to_ship: 'آماده ارسال', shipped: 'در حال ارسال', delivered: 'تحویل‌شده', cancelled: 'لغوشده', returned: 'مرجوع‌شده',
+};
+// مراحل نوار پیشرفت: ثبت سفارش ← پرداخت موفق ← آماده‌سازی ← آماده ارسال ← در حال ارسال ← تحویل داده شده
+const STEPS = ['ثبت سفارش', 'پرداخت موفق', 'آماده‌سازی', 'آماده ارسال', 'در حال ارسال', 'تحویل داده شده'];
+function stageOf(r: Row): number {
+  switch (r.status) {
+    case 'confirmed': return 1;
+    case 'processing': case 'preparing': return 2;
+    case 'ready_to_ship': return 3;
+    case 'shipped': return 4;
+    case 'delivered': return 5;
+    case 'pending': return r.payment_status === 'paid' ? 1 : 0;
+    default: return 0;
+  }
+}
+function Progress({ stage }: { stage: number }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-start', margin: '12px 0 4px', direction: 'rtl' }}>
+      {STEPS.map((t, i) => {
+        const done = i <= stage;
+        return (
+          <div key={t} style={{ flex: 1, textAlign: 'center', position: 'relative' }}>
+            <div style={{ height: 4, background: i === 0 ? 'transparent' : (done ? '#16a34a' : '#e5e7eb'), position: 'absolute', top: 9, right: '-50%', width: '100%' }} />
+            <div style={{ width: 22, height: 22, borderRadius: '50%', margin: '0 auto', position: 'relative', background: done ? '#16a34a' : '#e5e7eb', color: 'white', fontSize: 12, lineHeight: '22px' }}>{done ? '✓' : ''}</div>
+            <div style={{ fontSize: 10.5, marginTop: 4, color: done ? '#065f46' : '#9ca3af', lineHeight: 1.5 }}>{t}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 const money = (n: number) => Number(n || 0).toLocaleString('fa-IR');
 const dateFa = (iso: string) => { try { return new Date(iso).toLocaleString('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }); } catch { return iso; } };
 
@@ -47,6 +81,9 @@ export default function PurchasesPanel({ tab, onCounts, onCartChanged }: {
   const [error, setError] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busyKey, setBusyKey] = useState('');
+  const [carriers, setCarriers] = useState<Carrier[]>([]);
+  const [tlOpen, setTlOpen] = useState('');
+  const [tl, setTl] = useState<Record<string, any[]>>({});
   // مثل فروشگاه‌های بزرگ، وضعیت «تحویل‌شده» را فروشگاه ثبت می‌کند؛ مدیر می‌تواند دکمه‌ی «دریافت کردم» را هم روشن کند
   const canConfirm = usePublicFlag('shop_customer_confirm_receipt', false);
 
@@ -54,9 +91,11 @@ export default function PurchasesPanel({ tab, onCounts, onCartChanged }: {
     const u = (await supabase.auth.getUser()).data.user;
     if (!u) { window.location.href = '/auth'; return; }
     const cols = 'id, product_id, quantity, total_price, status, payment_status, payment_method, payment_authority, created_at';
+    const colsShip = cols + ', carrier_key, tracking_code, ship_date, customer_note, shipped_at';
     let list: Row[] = [];
-    // با پنهان‌شده‌ها حذف (بعد از اجرای SQL 28)، با join نام کالا؛ در صورت خطا، نسخه‌های ساده‌تر
-    let r: any = await supabase.from('orders').select(cols + ', products(name)').eq('user_id', u.id).eq('customer_hidden', false).order('created_at', { ascending: false });
+    // با اطلاعات ارسال (بعد از SQL 42) و بدون پنهان‌شده‌ها (بعد از SQL 28)، با join نام کالا؛ در صورت خطا، نسخه‌های ساده‌تر
+    let r: any = await supabase.from('orders').select(colsShip + ', products(name)').eq('user_id', u.id).eq('customer_hidden', false).order('created_at', { ascending: false });
+    if (r.error) r = await supabase.from('orders').select(cols + ', products(name)').eq('user_id', u.id).eq('customer_hidden', false).order('created_at', { ascending: false });
     if (r.error) r = await supabase.from('orders').select(cols + ', products(name)').eq('user_id', u.id).order('created_at', { ascending: false });
     if (r.error) {
       r = await supabase.from('orders').select(cols).eq('user_id', u.id).order('created_at', { ascending: false });
@@ -72,6 +111,8 @@ export default function PurchasesPanel({ tab, onCounts, onCartChanged }: {
       list = r.data || [];
     }
     setRows(list);
+    const cr: any = await supabase.from('shipping_carriers').select('key, name, tracking_url_template');
+    if (!cr.error) setCarriers(cr.data || []);
     setLoaded(true);
   }, []);
 
@@ -104,7 +145,7 @@ export default function PurchasesPanel({ tab, onCounts, onCartChanged }: {
   }
 
   async function run(p: Purchase, kind: 'cancel' | 'received') {
-    const ids = p.rows.filter((r) => (kind === 'cancel' ? r.status === 'pending' : r.status === 'confirmed' || r.status === 'shipped')).map((r) => r.id);
+    const ids = p.rows.filter((r) => (kind === 'cancel' ? r.status === 'pending' : r.status === 'shipped')).map((r) => r.id);
     if (ids.length === 0) return;
     if (kind === 'cancel' && !window.confirm('این سفارش لغو شود؟')) return;
     setBusyKey(p.key + kind); setMsg(null);
@@ -116,6 +157,15 @@ export default function PurchasesPanel({ tab, onCounts, onCartChanged }: {
     const fail = ((d.results as any[]) || []).find((x) => !x.ok);
     setMsg(fail ? { ok: false, text: fail.message } : { ok: true, text: kind === 'cancel' ? 'سفارش لغو شد.' : 'ثبت شد؛ سپاس از خرید شما.' });
     await load();
+  }
+
+  async function toggleTimeline(id: string) {
+    if (tlOpen === id) { setTlOpen(''); return; }
+    setTlOpen(id);
+    if (!tl[id]) {
+      const r = await supabase.rpc('order_timeline', { p_order: id });
+      setTl((cur) => ({ ...cur, [id]: r.error ? [{ to_status: 'pending', at: new Date().toISOString() }] : ((r.data as any[]) || []) }));
+    }
   }
 
   async function hide(ids: string[], confirmText: string) {
@@ -178,7 +228,9 @@ export default function PurchasesPanel({ tab, onCounts, onCartChanged }: {
       {shown.map((p) => {
         const pay = payOf(p.rows);
         const canCancel = p.rows.some((r) => r.status === 'pending') && p.rows.every((r) => r.status !== 'pending' || r.payment_status !== 'paid');
-        const canReceive = canConfirm && p.rows.some((r) => r.status === 'confirmed' || r.status === 'shipped');
+        const canReceive = canConfirm && p.rows.some((r) => r.status === 'shipped');
+        const live = p.rows.filter((r) => r.status !== 'cancelled' && r.status !== 'returned');
+        const stage = live.length ? Math.min(...live.map(stageOf)) : -1;
         const sts = Array.from(new Set(p.rows.map((r) => statusLabel[r.status || ''] || r.status || 'نامشخص')));
         return (
           <div key={p.key} style={{ background: 'white', borderRadius: 12, padding: 16, marginBottom: 12, boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
@@ -187,8 +239,35 @@ export default function PurchasesPanel({ tab, onCounts, onCartChanged }: {
               <span style={{ padding: '4px 10px', borderRadius: 6, fontSize: 12, fontWeight: 'bold', background: pay.bg, color: pay.fg }}>{pay.label}</span>
             </div>
             <p style={{ color: '#6b7280', fontSize: 13, marginTop: 8 }}>{dateFa(p.created_at)} · وضعیت: <b style={{ color: '#1f2937' }}>{sts.join('، ')}</b></p>
+            {stage >= 0 && <Progress stage={stage} />}
             <ul style={{ margin: '10px 18px 0', padding: 0, fontSize: 13, color: '#374151', lineHeight: 2 }}>
-              {p.rows.map((r) => <li key={r.id}>{r.products?.name || 'کالا (حذف‌شده)'} × {money(Number(r.quantity || 0))} — {money(Number(r.total_price || 0))} تومان</li>)}
+              {p.rows.map((r) => {
+                const carrier = carriers.find((c) => c.key === r.carrier_key);
+                const link = carrier?.tracking_url_template && r.tracking_code ? carrier.tracking_url_template.replace('{code}', encodeURIComponent(r.tracking_code)) : null;
+                return (
+                  <li key={r.id}>
+                    {r.products?.name || 'کالا (حذف‌شده)'} × {money(Number(r.quantity || 0))} — {money(Number(r.total_price || 0))} تومان
+                    {p.rows.length > 1 && <span style={{ color: '#6b7280' }}> · {statusLabel[r.status || ''] || r.status}</span>}
+                    {(r.carrier_key || r.tracking_code) && (
+                      <div style={{ fontSize: 12, color: '#4b5563', background: '#f9fafb', borderRadius: 8, padding: '6px 10px', margin: '4px 0', lineHeight: 1.9 }}>
+                        ارسال با {carrier?.name || r.carrier_key}
+                        {r.tracking_code ? <> · کد رهگیری: <b style={{ direction: 'ltr', unicodeBidi: 'plaintext' }}>{r.tracking_code}</b></> : null}
+                        {r.ship_date ? <> · تاریخ ارسال: {new Date(r.ship_date).toLocaleDateString('fa-IR')}</> : null}
+                        {link ? <> · <a href={link} target="_blank" rel="noopener noreferrer" style={{ color: '#1e3a8a' }}>پیگیری مرسوله در سایت شرکت حمل</a></> : null}
+                      </div>
+                    )}
+                    {r.customer_note ? <div style={{ fontSize: 12, color: '#92400e', background: '#fffbeb', borderRadius: 8, padding: '6px 10px', margin: '4px 0' }}>توضیح فروشگاه: {r.customer_note}</div> : null}
+                    <button onClick={() => toggleTimeline(r.id)} style={{ background: 'none', border: 'none', color: '#1e3a8a', cursor: 'pointer', fontSize: 12, padding: 0 }}>{tlOpen === r.id ? 'بستن تاریخچه' : 'تاریخچه‌ی وضعیت'}</button>
+                    {tlOpen === r.id && (
+                      <ul style={{ margin: '4px 16px', padding: 0, fontSize: 12, color: '#6b7280', lineHeight: 1.9 }}>
+                        {(tl[r.id] || []).length === 0 ? <li>در حال بارگذاری...</li> : (tl[r.id] || []).map((t: any, i: number) => (
+                          <li key={i}>{statusLabel[t.to_status] || t.to_status} — {dateFa(t.at)}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
               {canReceive && <button disabled={busyKey !== ''} onClick={() => run(p, 'received')} style={btn('#d1fae5', '#065f46')}>{busyKey === p.key + 'received' ? '...' : '✓ دریافت کردم'}</button>}

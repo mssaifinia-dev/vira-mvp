@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { flattenTree, loadCategories } from '@/lib/categories';
 import { supabase } from '@/lib/supabase';
 import * as XLSX from 'xlsx';
+import OrderWorkboard from '@/components/shop/OrderWorkboard';
 
 type Product = {
   id: string;
@@ -41,8 +42,12 @@ type SellerProfile = {
 const statusLabels: Record<string, string> = {
   pending: 'در انتظار',
   confirmed: 'تایید شده',
+  preparing: 'در حال آماده‌سازی',
+  ready_to_ship: 'آماده ارسال',
+  shipped: 'در حال ارسال',
   delivered: 'تحویل‌شده',
   cancelled: 'لغوشده',
+  returned: 'مرجوع‌شده',
 };
 
 const fallbackCategories = [
@@ -621,47 +626,12 @@ export default function SellerDashboard() {
 
         {/* تب سفارش‌ها */}
         {activeTab === 'orders' && (
-          <div className="bg-white rounded-xl shadow-lg overflow-hidden">
-            <table className="w-full text-right">
-              <thead className="bg-blue-900 text-white">
-                <tr>
-                  <th className="p-4">مشتری</th>
-                  <th className="p-4">تلفن</th>
-                  <th className="p-4">تعداد</th>
-                  <th className="p-4">مبلغ کل</th>
-                  <th className="p-4">سهم شما</th>
-                  <th className="p-4">وضعیت</th>
-                  <th className="p-4">تاریخ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="p-8 text-center text-gray-400">هنوز سفارشی ثبت نشده</td>
-                  </tr>
-                ) : (
-                  orders.map(o => (
-                    <tr key={o.id} className="border-t hover:bg-gray-50">
-                      <td className="p-4">{o.full_name}</td>
-                      <td className="p-4 text-gray-500">{o.phone}</td>
-                      <td className="p-4">{o.quantity}</td>
-                      <td className="p-4">{o.total_price?.toLocaleString('fa-IR')} تومان</td>
-                      <td className="p-4 text-green-600 font-bold">{o.seller_payout?.toLocaleString('fa-IR')} تومان</td>
-                      <td className="p-4">
-                        <span className={`text-xs px-2 py-1 rounded font-bold ${
-                          o.status === 'delivered' ? 'bg-green-100 text-green-700' :
-                          o.status === 'cancelled' ? 'bg-red-100 text-red-700' :
-                          'bg-yellow-100 text-yellow-700'
-                        }`}>
-                          {statusLabels[o.status] || o.status}
-                        </span>
-                      </td>
-                      <td className="p-4 text-xs text-gray-400">{formatDate(o.created_at)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+          <div>
+            <p className="text-sm text-gray-500 mb-3 leading-7">
+              «کارتابل سفارش‌های من»: فقط سفارش‌های پرداخت‌شده (یا پرداخت در محل) محصولات شما اینجا می‌آید. مراحل را به ترتیب ثبت کنید تا مشتری همان لحظه ببیند:
+              تأیید تأمین کالا ← شروع آماده‌سازی ← آماده ارسال ← ثبت شرکت حمل و کد رهگیری. «تحویل‌شده» را فروشگاه یا مشتری ثبت می‌کند.
+            </p>
+            <OrderWorkboard role="seller" />
           </div>
         )}
 

@@ -52,6 +52,7 @@ const managementLinks = [
   { href: '/admin/sellers', icon: '🏪', title: 'مدیریت فروشندگان', color: '#0ea5e9', module: 'sellers' },
   { href: '/admin/requests', icon: '🧰', title: 'مدیریت درخواست‌های تکنسین', color: '#ea580c', module: 'requests' },
   { href: '/admin/orders', icon: '🛍️', title: 'مدیریت سفارش‌ها و سوابق خرید', color: '#0369a1', module: 'orders' },
+  { href: '/fulfillment', icon: '📦', title: 'کارتابل آماده‌سازی و ارسال سفارش‌ها', color: '#0e7490', module: 'fulfillment' },
   { href: '/admin/customers', icon: '🗂️', title: 'بایگانی مشتریان', color: '#8b5cf6', module: 'customers' },
   { href: '/admin/history', icon: '🕘', title: 'تاریخچه تغییرات و بازگردانی', color: '#7c3aed', module: 'history' },
   { href: '/admin/import', icon: '📥', title: 'ورود گروهی با اکسل', color: '#0f766e', module: 'import' },

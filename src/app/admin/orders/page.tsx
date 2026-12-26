@@ -6,6 +6,7 @@ import { useMyPerms } from '@/lib/useMyPerms';
 import { can } from '@/lib/permissions';
 import { Modal, Field, badge, btn, fmtDate, inputStyle, useToast } from '@/components/admin/ui';
 import AdminCarts from '@/components/admin/AdminCarts';
+import OrderWorkboard from '@/components/shop/OrderWorkboard';
 import { friendlyDeleteError } from '@/lib/financialMessages';
 
 /**
@@ -21,8 +22,9 @@ type FinRecord = { id: string; table_name: string; record_id: string | null; sna
 const FIN_TABLES: Record<string, string> = { orders: 'سفارش', invoices: 'فاکتور', invoice_items: 'ردیف فاکتور', seller_payouts: 'واریز فروشنده' };
 type DelRecord = { id: string; order_id: string; snapshot: any; reason: string; was_paid: boolean; restocked: boolean; deleted_at: string };
 
-const STATUS: Record<string, string> = { pending: 'در انتظار', confirmed: 'تأییدشده', shipped: 'ارسال‌شده', delivered: 'تحویل‌شده', cancelled: 'لغوشده' };
-const SELECTABLE = ['pending', 'confirmed', 'delivered', 'cancelled'];
+const STATUS: Record<string, string> = { pending: 'در انتظار', confirmed: 'تأییدشده (در انتظار آماده‌سازی)', processing: 'در حال پردازش', preparing: 'در حال آماده‌سازی', ready_to_ship: 'آماده ارسال', shipped: 'در حال ارسال', delivered: 'تحویل‌شده', cancelled: 'لغوشده', returned: 'مرجوع‌شده' };
+// تغییر وضعیت از این فهرست مستقیم است؛ قوانین (مثلاً «پرداخت‌نشده وارد آماده‌سازی نمی‌شود») و تاریخچه را دیتابیس اعمال می‌کند. برای ارسال با کد رهگیری از تب «کارتابل آماده‌سازی و ارسال» استفاده کنید.
+const SELECTABLE = ['pending', 'confirmed', 'preparing', 'ready_to_ship', 'delivered', 'cancelled', 'returned'];
 const money = (n: number | null) => Number(n || 0).toLocaleString('fa-IR');
 
 export default function AdminOrdersPage() {
@@ -32,7 +34,7 @@ export default function AdminOrdersPage() {
   const canView = can(myPerms.perms, 'orders', 'view');
   const canDelete = isSuper || can(myPerms.perms, 'orders', 'delete');
 
-  const [tab, setTab] = useState<'orders' | 'carts' | 'deleted'>('orders');
+  const [tab, setTab] = useState<'orders' | 'carts' | 'deleted' | 'work'>('orders');
   const [orders, setOrders] = useState<Order[]>([]);
   const [records, setRecords] = useState<DelRecord[]>([]);
   const [finRecords, setFinRecords] = useState<FinRecord[]>([]);
@@ -95,9 +97,7 @@ export default function AdminOrdersPage() {
   async function setStatus(o: Order, status: string) {
     const r = await supabase.from('orders').update({ status }).eq('id', o.id).select('id');
     if (r.error || !r.data || r.data.length === 0) { toast.show('err', 'تغییر وضعیت انجام نشد: ' + (r.error?.message || 'دسترسی لازم وجود ندارد')); return; }
-    if (o.user_id) {
-      await supabase.from('notifications').insert({ user_id: o.user_id, title: 'وضعیت سفارش تغییر کرد', message: 'وضعیت سفارش شما به «' + (STATUS[status] || status) + '» تغییر یافت', link: '/cart?tab=waiting' });
-    }
+    // اعلان مشتری و ثبت تاریخچه را تریگر دیتابیس انجام می‌دهد (SQL 42)؛ اینجا اعلان جداگانه ساخته نمی‌شود تا تکراری نشود
     setOrders((cur) => cur.map((x) => (x.id === o.id ? { ...x, status } : x)));
   }
 
@@ -153,7 +153,7 @@ export default function AdminOrdersPage() {
         </p>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-          {([['orders', 'سفارش‌ها (' + orders.length.toLocaleString('fa-IR') + ')'], ['carts', 'سبدهای خرید مشتریان'], ['deleted', 'حذف‌شده‌ها / اسناد اصلاحی (' + records.length.toLocaleString('fa-IR') + ')']] as const).map(([k, label]) => (
+          {([['orders', 'سفارش‌ها (' + orders.length.toLocaleString('fa-IR') + ')'], ['work', 'کارتابل آماده‌سازی و ارسال'], ['carts', 'سبدهای خرید مشتریان'], ['deleted', 'حذف‌شده‌ها / اسناد اصلاحی (' + records.length.toLocaleString('fa-IR') + ')']] as const).map(([k, label]) => (
             <button key={k} onClick={() => setTab(k)} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontWeight: 'bold', background: tab === k ? '#1e3a8a' : 'white', color: tab === k ? 'white' : '#1e3a8a' }}>{label}</button>
           ))}
         </div>
@@ -235,6 +235,7 @@ export default function AdminOrdersPage() {
           </>
         )}
 
+        {tab === 'work' && <OrderWorkboard role="admin" />}
         {tab === 'carts' && <AdminCarts canEdit={isSuper || can(myPerms.perms, 'orders', 'edit')} onToast={toast.show} />}
 
         {tab === 'deleted' && finRecords.length > 0 && (

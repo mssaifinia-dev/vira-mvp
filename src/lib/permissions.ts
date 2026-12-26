@@ -22,6 +22,7 @@ export const PERM_MODULES = [
   { key: 'inventory', label: 'انبار و محصولات' },
   { key: 'categories', label: 'دسته‌بندی‌ها' },
   { key: 'orders', label: 'سفارش‌ها' },
+  { key: 'fulfillment', label: 'آماده‌سازی و ارسال سفارش‌ها (نیروی انبار)' },
   { key: 'finance', label: 'امور مالی و فاکتورها' },
   { key: 'bank', label: 'حساب‌های بانکی' },
   { key: 'discounts', label: 'کدهای تخفیف' },
