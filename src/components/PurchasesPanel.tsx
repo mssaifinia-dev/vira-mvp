@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { usePublicFlag } from '@/lib/publicSettings';
+import { Progress, STATUS_LABEL, stageOf as stageOfStatus } from '@/components/shop/orderStages';
 
 /**
  * سوابق خرید داخل صفحه‌ی سبد خرید: «در انتظار دریافت»، «دریافت‌شده» و «لغوشده».
@@ -19,44 +20,14 @@ type Row = {
 type Carrier = { key: string; name: string; tracking_url_template: string | null };
 type Purchase = { key: string; created_at: string; rows: Row[]; total: number; tab: PurchaseTab };
 
-const statusLabel: Record<string, string> = {
-  pending: 'در انتظار تأیید', confirmed: 'پرداخت موفق، در انتظار آماده‌سازی', processing: 'در حال آماده‌سازی', preparing: 'در حال آماده‌سازی',
-  ready_to_ship: 'آماده ارسال', shipped: 'در حال ارسال', delivered: 'تحویل‌شده', cancelled: 'لغوشده', returned: 'مرجوع‌شده',
-};
-// مراحل نوار پیشرفت: ثبت سفارش ← پرداخت موفق ← آماده‌سازی ← آماده ارسال ← در حال ارسال ← تحویل داده شده
-const STEPS = ['ثبت سفارش', 'پرداخت موفق', 'آماده‌سازی', 'آماده ارسال', 'در حال ارسال', 'تحویل داده شده'];
-function stageOf(r: Row): number {
-  switch (r.status) {
-    case 'confirmed': return 1;
-    case 'processing': case 'preparing': return 2;
-    case 'ready_to_ship': return 3;
-    case 'shipped': return 4;
-    case 'delivered': return 5;
-    case 'pending': return r.payment_status === 'paid' ? 1 : 0;
-    default: return 0;
-  }
-}
-function Progress({ stage }: { stage: number }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', margin: '12px 0 4px', direction: 'rtl' }}>
-      {STEPS.map((t, i) => {
-        const done = i <= stage;
-        return (
-          <div key={t} style={{ flex: 1, textAlign: 'center', position: 'relative' }}>
-            <div style={{ height: 4, background: i === 0 ? 'transparent' : (done ? '#16a34a' : '#e5e7eb'), position: 'absolute', top: 9, right: '-50%', width: '100%' }} />
-            <div style={{ width: 22, height: 22, borderRadius: '50%', margin: '0 auto', position: 'relative', background: done ? '#16a34a' : '#e5e7eb', color: 'white', fontSize: 12, lineHeight: '22px' }}>{done ? '✓' : ''}</div>
-            <div style={{ fontSize: 10.5, marginTop: 4, color: done ? '#065f46' : '#9ca3af', lineHeight: 1.5 }}>{t}</div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+const statusLabel = STATUS_LABEL;
+const stageOf = (r: Row) => stageOfStatus(r.status, r.payment_status);
+
 const money = (n: number) => Number(n || 0).toLocaleString('fa-IR');
 const dateFa = (iso: string) => { try { return new Date(iso).toLocaleString('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }); } catch { return iso; } };
 
 function payOf(rows: Row[]) {
-  const live = rows.filter((r) => r.status !== 'cancelled');
+  const live = rows.filter((r) => r.status !== 'cancelled' && r.status !== 'returned');
   const base = live.length ? live : rows;
   if (base.every((r) => r.payment_status === 'paid')) return { label: 'پرداخت‌شده', bg: '#d1fae5', fg: '#065f46' };
   if (base.every((r) => r.payment_method === 'cash_on_delivery')) return { label: 'پرداخت در محل', bg: '#e5e7eb', fg: '#374151' };
@@ -64,9 +35,11 @@ function payOf(rows: Row[]) {
   return { label: 'در انتظار پرداخت', bg: '#fef3c7', fg: '#d97706' };
 }
 
+// لغوشده یا مرجوع‌شده = پایان بدون دریافت؛ همه‌ی بخش‌های زنده تحویل‌شده = دریافت‌شده؛ بقیه = در انتظار دریافت
 function classify(rows: Row[]): PurchaseTab {
-  if (rows.every((r) => r.status === 'cancelled')) return 'cancelled';
-  const live = rows.filter((r) => r.status !== 'cancelled');
+  const ended = (r: Row) => r.status === 'cancelled' || r.status === 'returned';
+  if (rows.every(ended)) return 'cancelled';
+  const live = rows.filter((r) => !ended(r));
   if (live.length > 0 && live.every((r) => r.status === 'delivered')) return 'received';
   return 'waiting';
 }

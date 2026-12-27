@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
-  const go = (p: string) => NextResponse.redirect(`${origin}/purchase-history?payment=${p}`);
+  const go = (p: string) => NextResponse.redirect(`${origin}/orders?payment=${p}`);
   const fail = () => NextResponse.redirect(`${origin}/cart?payment=failed`);
 
   const cbGw = getGateway(gatewayKeyFromCallback(req.nextUrl.searchParams));

@@ -9,11 +9,11 @@ import { useEffect } from 'react';
 export default function PurchaseHistoryRedirect() {
   useEffect(() => {
     const p = new URLSearchParams(window.location.search).get('payment');
-    window.location.replace('/cart?tab=waiting' + (p ? '&payment=' + encodeURIComponent(p) : ''));
+    window.location.replace('/orders' + (p ? '?payment=' + encodeURIComponent(p) : ''));
   }, []);
   return (
     <main dir="rtl" style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1e3a8a' }}>
-      در حال انتقال به سبد خرید...
+      در حال انتقال به پیگیری سفارش‌ها...
     </main>
   );
 }

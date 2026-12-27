@@ -23,6 +23,7 @@ const I = (id: string, label: string, href: string, rule: NavRule): NavItem => (
 export const DEFAULT_NAV: NavItem[] = [
   I('shop', 'فروشگاه', '/marketplace', 'all'),
   I('cart', 'سبد خرید', '/cart', 'all'),
+  I('orders', 'پیگیری سفارش‌ها', '/orders', 'user'),
   I('tech-request', 'درخواست تکنسین', '/technician', 'not_technician'),
   I('help', 'راهنما', '/help', 'all'),
   I('support', 'پشتیبانی', '/support', 'all'),
@@ -33,6 +34,7 @@ export const DEFAULT_NAV: NavItem[] = [
   I('tech-register', 'ثبت‌نام تکنسین', '/technician/register', 'not_technician'),
   I('tech-dashboard', 'داشبورد تکنسین', '/technician/dashboard', 'technician'),
   I('center', 'پنل مرکز مخابراتی', '/center', 'supervisor'),
+  I('fulfillment', 'کارتابل ارسال', '/fulfillment', 'admin'),
   I('admin', 'پنل مدیریت', '/admin', 'admin'),
 ];
 

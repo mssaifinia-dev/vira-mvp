@@ -47,7 +47,7 @@ export default function ContactPage() {
           <div style={card}>
             <h2 style={{ fontWeight: 'bold', fontSize: 16, marginBottom: 6 }}>{siteText(m, 'contact.tracking_title')}</h2>
             <p style={{ color: '#4b5563', fontSize: 14, lineHeight: 2, whiteSpace: 'pre-wrap', margin: '0 0 4px' }}>{siteText(m, 'contact.tracking_text')}</p>
-            <a href="/purchase-history" style={linkBtn}>پیگیری سفارش فروشگاه</a>
+            <a href="/orders" style={linkBtn}>پیگیری سفارش فروشگاه</a>
             <a href="/my-requests" style={linkBtn}>پیگیری درخواست تکنسین</a>
             <a href="/support" style={{ ...linkBtn, background: '#0f766e' }}>تیکت پیگیری سفارش</a>
           </div>
