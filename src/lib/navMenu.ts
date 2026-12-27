@@ -2,9 +2,9 @@
  * منوی بالای سایت (Navbar). فهرست پیش‌فرض اینجاست و ادمین اصلی از /admin/menu می‌تواند
  * آیتم‌ها را اضافه، حذف، تغییر نام، مرتب یا فقط برای گروهی خاص نمایش دهد (ذخیره در site_texts با کلید nav.items).
  */
-export type NavRule = 'all' | 'guest' | 'user' | 'technician' | 'not_technician' | 'seller' | 'not_seller' | 'supervisor' | 'admin';
+export type NavRule = 'all' | 'guest' | 'user' | 'technician' | 'not_technician' | 'seller' | 'not_seller' | 'supervisor' | 'admin' | 'fulfillment';
 export type NavItem = { id: string; label: string; href: string; rule: NavRule; enabled: boolean };
-export type NavState = { user: boolean; isTechnician: boolean; isSeller: boolean; isSupervisor: boolean; isAdmin: boolean };
+export type NavState = { user: boolean; isTechnician: boolean; isSeller: boolean; isSupervisor: boolean; isAdmin: boolean; canFulfillment?: boolean };
 
 export const NAV_RULE_LABELS: Record<NavRule, string> = {
   all: 'همه (حتی مهمان)',
@@ -16,6 +16,7 @@ export const NAV_RULE_LABELS: Record<NavRule, string> = {
   not_seller: 'همه به‌جز فروشنده‌ها',
   supervisor: 'فقط سرپرست‌های مراکز',
   admin: 'فقط مدیران',
+  fulfillment: 'فقط مدیر سفارش‌ها و نیروی آماده‌سازی و ارسال',
 };
 
 const I = (id: string, label: string, href: string, rule: NavRule): NavItem => ({ id, label, href, rule, enabled: true });
@@ -34,7 +35,7 @@ export const DEFAULT_NAV: NavItem[] = [
   I('tech-register', 'ثبت‌نام تکنسین', '/technician/register', 'not_technician'),
   I('tech-dashboard', 'داشبورد تکنسین', '/technician/dashboard', 'technician'),
   I('center', 'پنل مرکز مخابراتی', '/center', 'supervisor'),
-  I('fulfillment', 'کارتابل ارسال', '/fulfillment', 'admin'),
+  I('fulfillment', 'کارتابل ارسال', '/fulfillment', 'fulfillment'),
   I('admin', 'پنل مدیریت', '/admin', 'admin'),
 ];
 
@@ -49,6 +50,7 @@ export function isVisible(rule: NavRule, s: NavState): boolean {
     case 'not_seller': return !s.isSeller;
     case 'supervisor': return s.isSupervisor;
     case 'admin': return s.isAdmin;
+    case 'fulfillment': return !!s.canFulfillment;
     default: return false;
   }
 }

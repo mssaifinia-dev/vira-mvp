@@ -5,6 +5,9 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { fetchSiteTexts } from "@/lib/siteTexts";
 import { DEFAULT_NAV, parseNav, visibleNav, type NavItem } from "@/lib/navMenu";
+import { fetchMyPerms } from "@/lib/useMyPerms";
+import { can, type MyPerms } from "@/lib/permissions";
+import { positionLabels } from "@/lib/roleLabels";
 
 export default function Navbar() {
   const [user, setUser] = useState<any>(null);
@@ -12,6 +15,9 @@ export default function Navbar() {
   const [isSeller, setIsSeller] = useState(false);
   const [isTechnician, setIsTechnician] = useState(false);
   const [isSupervisor, setIsSupervisor] = useState(false);
+  const [myPerms, setMyPerms] = useState<MyPerms | null>(null);
+  const [supCenters, setSupCenters] = useState(0);
+  const [regionalMin, setRegionalMin] = useState(2);
   const [navItems, setNavItems] = useState<NavItem[]>(DEFAULT_NAV);
 
   useEffect(() => {
@@ -30,12 +36,10 @@ export default function Navbar() {
 
     if (!currentUser) return;
 
-    const adminRes = await supabase
-      .from('admins')
-      .select('id')
-      .eq('user_id', currentUser.id)
-      .maybeSingle();
-    if (adminRes.data) setIsAdmin(true);
+    // دسترسی دقیق مدیر (ادمین اصلی یا فقط چند بخش مشخص) برای نمایش «سمت» و فقط لینک‌های لازم
+    const pr = await fetchMyPerms();
+    setMyPerms(pr);
+    if (pr.admin) setIsAdmin(true);
 
     const sellerRes = await supabase
       .from('sellers')
@@ -53,10 +57,15 @@ export default function Navbar() {
 
     const supRes = await supabase
       .from('center_supervisors')
-      .select('id')
-      .eq('user_id', currentUser.id)
-      .limit(1);
-    if (supRes.data && supRes.data.length > 0) setIsSupervisor(true);
+      .select('center_id')
+      .eq('user_id', currentUser.id);
+    if (supRes.data && supRes.data.length > 0) {
+      setIsSupervisor(true);
+      setSupCenters(new Set(supRes.data.map((x: any) => x.center_id)).size);
+      const gp = await supabase.rpc('get_public_settings', { p_keys: ['supervisor_regional_min_centers'] });
+      const n = Number(String((gp.data as any)?.supervisor_regional_min_centers ?? '').replace(/"/g, ''));
+      if (!gp.error && Number.isFinite(n) && n >= 1) setRegionalMin(Math.round(n));
+    }
   }
 
   async function handleLogout() {
@@ -73,12 +82,8 @@ export default function Navbar() {
     return email;
   }
 
-  function getRoleLabel() {
-    if (isAdmin) return 'مدیر';
-    if (isSeller) return 'فروشنده';
-    if (isTechnician) return 'تکنسین';
-    return 'مشتری';
-  }
+  const positions = positionLabels({ perms: myPerms, isSeller, isTechnician, supervisorCenters: supCenters, regionalMin });
+  const canFulfillment = can(myPerms, 'fulfillment', 'view') || can(myPerms, 'orders', 'view');
 
   const tabStyle = {
     color: "white",
@@ -110,9 +115,11 @@ export default function Navbar() {
             {user ? (
               <div style={{display:"flex", alignItems:"center", gap:"6px", background:"rgba(255,255,255,0.08)", borderRadius:"20px", padding:"4px 12px"}}>
                 <span style={{fontSize:"15px", color:"rgba(255,255,255,0.6)"}}>{getDisplayIdentity(user.email)}</span>
-                <span style={{fontSize:"13px", color:"#1e3a8a", background:"#fbbf24", borderRadius:"10px", padding:"2px 8px", fontWeight:"bold"}}>
-                  {getRoleLabel()}
-                </span>
+                {positions.map((pl) => (
+                  <span key={pl} style={{fontSize:"13px", color:"#1e3a8a", background: pl === 'مشتری' ? "#e5e7eb" : "#fbbf24", borderRadius:"10px", padding:"2px 8px", fontWeight:"bold"}}>
+                    {pl}
+                  </span>
+                ))}
               </div>
             ) : null}
           </div>
@@ -170,7 +177,7 @@ export default function Navbar() {
             </Link>
           )}
 
-          {visibleNav(navItems, { user: !!user, isTechnician, isSeller, isSupervisor, isAdmin }).map((it) => (
+          {visibleNav(navItems, { user: !!user, isTechnician, isSeller, isSupervisor, isAdmin, canFulfillment }).map((it) => (
             <Link key={it.id + it.href} href={it.href} style={it.href === '/notifications' ? { ...tabStyle, position: "relative" } : tabStyle}>{it.label}</Link>
           ))}
 

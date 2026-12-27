@@ -27,8 +27,10 @@ export async function POST(req: NextRequest) {
   if (!token) return NextResponse.json({ error: 'ابتدا وارد شوید' }, { status: 401 });
   const u = await supabaseAdmin.auth.getUser(token);
   if (u.error || !u.data.user) return NextResponse.json({ error: 'نشست نامعتبر است' }, { status: 401 });
-  const adm = await supabaseAdmin.from('admins').select('id, is_active').eq('user_id', u.data.user.id).maybeSingle();
+  const adm = await supabaseAdmin.from('admins').select('id, is_active, is_super').eq('user_id', u.data.user.id).maybeSingle();
   if (!adm.data || adm.data.is_active === false) return NextResponse.json({ error: 'دسترسی ندارید' }, { status: 403 });
+  // ارسال پیامک آزمایشی فقط با ادمین اصلی (صفحه‌ی پیامک هم فقط برای او باز می‌شود)؛ مدیر محدود مثل کاربر عادی است
+  if (adm.data.is_super === false) return NextResponse.json({ error: 'ارسال پیامک آزمایشی فقط با ادمین اصلی است' }, { status: 403 });
 
   let body: any;
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'درخواست نامعتبر است' }, { status: 400 }); }

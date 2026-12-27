@@ -10,6 +10,8 @@ import DeleteRequestButton from '@/components/center/DeleteRequestButton';
 import HappyCallPanel from '@/components/center/HappyCallPanel';
 import CenterOverview from '@/components/CenterOverview';
 import SupervisorDuties from '@/components/center/SupervisorDuties';
+import { fetchMyPerms } from '@/lib/useMyPerms';
+import { can } from '@/lib/permissions';
 import { usePublicSetting } from '@/lib/publicSettings';
 
 const OPEN = ['pending', 'assigned', 'accepted', 'in_progress'];
@@ -65,8 +67,9 @@ export default function CenterPanel() {
       const user = userRes.data.user;
       if (!user) { window.location.href = '/auth'; return; }
 
-      const adminRes = await supabase.from('admins').select('id').eq('user_id', user.id).maybeSingle();
-      if (adminRes.data) {
+      // فقط ادمین اصلی یا مدیر با دسترسی «مراکز» همه‌ی مراکز را می‌بیند؛ بقیه‌ی مدیران (مثلاً پشتیبانی) مثل کاربر عادی‌اند و فقط اگر سرپرست مرکز باشند وارد می‌شوند
+      const myPerms = await fetchMyPerms();
+      if (myPerms.admin && (myPerms.super || can(myPerms, 'centers', 'view'))) {
         setAllowedCenterIds(null);
       } else {
         const sup = await supabase.from('center_supervisors').select('center_id').eq('user_id', user.id);
