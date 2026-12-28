@@ -1,5 +1,5 @@
 ﻿'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/lib/strings';
 import { DEFAULT_CITIES } from '@/lib/siteTexts';
@@ -80,6 +80,15 @@ export default function TechnicianRegister() {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
+  const [accountLabel, setAccountLabel] = useState('');
+
+  // این ثبت‌نام همیشه به «حساب واردشده» وصل می‌شود، نه به موبایل/کدملی که در فرم نوشته می‌شود
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      const u = data.user;
+      if (u) setAccountLabel(u.phone || u.email || '');
+    });
+  }, []);
 
   function handlePhone(val: string) {
     setPhone(val.replace(/[^0-9]/g, '').substring(0, 11));
@@ -233,6 +242,11 @@ export default function TechnicianRegister() {
           <h1 style={{color:'#1e3a8a', marginBottom:'24px', fontWeight:'bold', fontSize:'20px'}}>
             {strings.register_technician}
           </h1>
+          {accountLabel && (
+            <p style={{background:'#fffbeb', color:'#92400e', borderRadius:'10px', padding:'10px 12px', fontSize:'12px', lineHeight:1.9, marginBottom:'16px'}}>
+              این ثبت‌نام به حساب فعلی شما ({accountLabel}) متصل می‌شود و «سمت تکنسین» به همین حساب داده می‌شود. اگر برای شخص دیگری ثبت‌نام می‌کنید، خود او باید با حساب خودش وارد شود.
+            </p>
+          )}
 
           {/* ========== STEP 1 ========== */}
           {step === 1 && (

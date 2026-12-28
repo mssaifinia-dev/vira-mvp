@@ -18,6 +18,7 @@ export default function Navbar() {
   const [myPerms, setMyPerms] = useState<MyPerms | null>(null);
   const [supCenters, setSupCenters] = useState(0);
   const [regionalMin, setRegionalMin] = useState(2);
+  const [adminTitle, setAdminTitle] = useState('');
   const [navItems, setNavItems] = useState<NavItem[]>(DEFAULT_NAV);
 
   useEffect(() => {
@@ -39,12 +40,17 @@ export default function Navbar() {
     // دسترسی دقیق مدیر (ادمین اصلی یا فقط چند بخش مشخص) برای نمایش «سمت» و فقط لینک‌های لازم
     const pr = await fetchMyPerms();
     setMyPerms(pr);
-    if (pr.admin) setIsAdmin(true);
+    if (pr.admin) {
+      setIsAdmin(true);
+      const tr = await supabase.from('admins').select('title').eq('user_id', currentUser.id).maybeSingle();   // ستون title بعد از SQL 43؛ تا آن موقع خطا نادیده گرفته می‌شود
+      if (!tr.error && tr.data && (tr.data as any).title) setAdminTitle(String((tr.data as any).title));
+    }
 
     const sellerRes = await supabase
       .from('sellers')
       .select('id')
       .eq('user_id', currentUser.id)
+      .is('deleted_at', null)   // بایگانی‌شده دیگر سمت حساب نیست
       .maybeSingle();
     if (sellerRes.data) setIsSeller(true);
 
@@ -52,6 +58,7 @@ export default function Navbar() {
       .from('technicians')
       .select('id')
       .eq('user_id', currentUser.id)
+      .is('deleted_at', null)   // بایگانی‌شده دیگر سمت حساب نیست
       .maybeSingle();
     if (techRes.data) setIsTechnician(true);
 
@@ -82,7 +89,7 @@ export default function Navbar() {
     return email;
   }
 
-  const positions = positionLabels({ perms: myPerms, isSeller, isTechnician, supervisorCenters: supCenters, regionalMin });
+  const positions = positionLabels({ perms: myPerms, isSeller, isTechnician, supervisorCenters: supCenters, regionalMin, title: adminTitle });
   const canFulfillment = can(myPerms, 'fulfillment', 'view') || can(myPerms, 'orders', 'view');
 
   const tabStyle = {

@@ -14,6 +14,7 @@ export type PositionInput = {
   isTechnician: boolean;
   supervisorCenters: number;     // تعداد مراکزی که سرپرستشان است
   regionalMin: number;           // حداقل مرکز برای «سرپرست منطقه»
+  title?: string | null;         // عنوان سازمانی مدیر (admins.title) مثل «مدیرعامل و رئیس هیئت‌مدیره»
 };
 
 /**
@@ -24,6 +25,8 @@ export function positionLabels(i: PositionInput): string[] {
   const out: string[] = [];
   const p = i.perms;
   if (p && p.admin) {
+    const t = (i.title || '').trim();
+    if (t) out.push(t);   // عنوان سازمانی اول؛ سمت دسترسی (مدیر کل/مدیر بخش‌ها) بعد از آن می‌آید
     if (p.super) out.push('مدیر کل');
     else {
       const mods = PERM_MODULES.map((m) => m.key as string).filter((k) => (p.perms[k] || []).length > 0);

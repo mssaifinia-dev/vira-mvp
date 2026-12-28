@@ -13,6 +13,7 @@ type AdminRow = {
   is_super: boolean;
   is_active: boolean;
   full_name: string | null;
+  title?: string | null;
   notes: string | null;
   created_at: string | null;
 };
@@ -250,7 +251,7 @@ export default function AdminAdminsPage() {
                 const locked = self || (r.is_super && !isSuperViewer);
                 return (
                   <tr key={r.id} style={{ borderBottom: '1px solid #f3f4f6', opacity: r.is_active ? 1 : 0.6 }}>
-                    <td style={{ ...td, fontWeight: 'bold' }}>{r.full_name || '—'}{self && <span style={badge('#e0e7ff', '#3730a3')}>شما</span>}</td>
+                    <td style={{ ...td, fontWeight: 'bold' }}>{r.full_name || '—'}{self && <span style={badge('#e0e7ff', '#3730a3')}>شما</span>}{r.title ? <div style={{ fontSize: 11, fontWeight: 'normal', color: '#6b7280', marginTop: 2 }}>{r.title}</div> : null}</td>
                     <td style={{ ...td, color: '#6b7280' }}>{r.user_id ? phones[r.user_id] || '—' : '—'}</td>
                     <td style={td}>
                       {r.is_super ? <span style={badge('#fef3c7', '#b45309')}>ادمین اصلی</span> : <span style={badge('#dbeafe', '#1d4ed8')}>مدیر محدود</span>}
@@ -272,6 +273,16 @@ export default function AdminAdminsPage() {
                         {isSuperViewer && !self && (
                           <button onClick={() => call({ action: 'set_super', admin_id: r.id, super: !r.is_super }, r.is_super ? 'به مدیر محدود تبدیل شد.' : 'به ادمین اصلی ارتقا یافت.')}
                             style={btn('#e5e7eb', '#374151')}>{r.is_super ? 'تنزل نقش' : 'ارتقا به ادمین اصلی'}</button>
+                        )}
+                        {isSuperViewer && (
+                          <button onClick={async () => {
+                            const v = window.prompt('عنوان سازمانی ' + (r.full_name || 'این مدیر') + ' (مثلاً: مدیرعامل و رئیس هیئت‌مدیره). خالی = بدون عنوان. بالای سایت کنار سمت او نمایش داده می‌شود:', r.title || '');
+                            if (v === null) return;
+                            const res = await supabase.rpc('admin_set_admin_title', { p_admin: r.id, p_title: v });
+                            if (res.error) { toast.show('err', /function|schema cache/i.test(res.error.message) ? 'ابتدا فایل SQL شماره‌ی ۴۳ را اجرا کنید.' : res.error.message); return; }
+                            toast.show('ok', 'عنوان ذخیره شد.');
+                            load();
+                          }} style={btn('#ecfeff', '#0e7490')}>عنوان سازمانی</button>
                         )}
                         {r.user_id && <a href={'/admin/history?actor=' + r.user_id} style={{ ...btn('#e0e7ff', '#1e3a8a'), textDecoration: 'none', display: 'inline-block' }}>سوابق فعالیت</a>}
                       </div>

@@ -358,9 +358,13 @@ export default function AdminPanel() {
     fetchData();
   }
   async function purgeTechnician(id: string, name: string) {
-    if (!window.confirm('حذف قطعی «' + name + '» برگشت‌پذیر نیست.\nفقط تکنسینی که هیچ درخواست، فاکتور، انصراف یا امتیاز منفی ندارد حذف می‌شود. ادامه می‌دهید؟')) return;
+    if (!window.confirm('حذف قطعی «' + name + '» برگشت‌پذیر نیست.\nسمت تکنسین از حساب او گرفته می‌شود، کار فعالش آزاد می‌شود و سوابق وابسته (انصراف، امتیاز منفی، تخصص‌ها و ...) خودکار پاک می‌شوند. اگر فاکتور یا سند مالی داشته باشد، آن اسناد (طبق قانون) می‌مانند ولی اطلاعات شخصی او پاک می‌شود. ادامه می‌دهید؟')) return;
     const res = await supabase.rpc('admin_purge_technician', { p_id: id });
     if (res.error) { alert('حذف قطعی انجام نشد: ' + res.error.message); return; }
+    const d: any = res.data;
+    if (d && d.result === 'anonymized') alert('تکنسین به‌دلیل سوابق مالی (اسناد قانونی) به‌صورت کامل از جدول حذف نشد، اما اطلاعات شخصی و مدارکش پاک شد، سمت تکنسین از حساب کاربر گرفته شد و دیگر در هیچ فهرستی نیست.');
+    else if (d && d.result === 'archived_only') alert('اطلاعات شخصی پاک شد ولی اتصال به حساب کاربر برداشته نشد؛ جزئیات در «تاریخچه تغییرات» ثبت شد.');
+    else if (d && d.released_requests > 0) alert('حذف قطعی انجام شد. ' + d.released_requests + ' درخواست فعال او آزاد و به «در انتظار» برگشت.');
     fetchData();
   }
 
@@ -711,6 +715,12 @@ export default function AdminPanel() {
                           style={{background:"#fee2e2", color:"#dc2626", border:"none", borderRadius:"6px", padding:"4px 12px", cursor:"pointer", fontSize:"12px"}}>
                           {strings.btn_delete}
                         </button>
+                        {can(myPerms.perms, 'technicians', 'delete') && (
+                          <button onClick={() => purgeTechnician(t.id, t.full_name)}
+                            style={{background:"#7f1d1d", color:"white", border:"none", borderRadius:"6px", padding:"4px 12px", cursor:"pointer", fontSize:"12px", marginRight:"6px"}}>
+                            حذف قطعی
+                          </button>
+                        )}
                         </>)}
                       </td>
                     </tr>
