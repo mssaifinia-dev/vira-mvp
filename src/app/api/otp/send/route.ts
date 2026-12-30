@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomInt } from 'crypto';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { findUserByEmail, loginEmailFor, parseDbTime } from '@/lib/otpCore';
 import { getIntSetting } from '@/lib/settingsServer';
@@ -34,6 +35,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'این شماره قبلاً ثبت‌نام کرده است. وارد شوید یا از «کد پیامکی» استفاده کنید' }, { status: 409 });
     }
 
+    // سقف ارسال برای هر IP و برای کل سایت (جلوگیری از پیامک‌بمبی و هزینه‌ی بی‌مورد). شمارنده در جدول otp_attempts (SQL 44)؛ اگر جدول نبود رد می‌شود.
+    const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || (req.headers.get('x-real-ip') || 'unknown');
+    const sinceIso = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    try {
+      const [byIp, total] = await Promise.all([
+        supabaseAdmin.from('otp_attempts').select('id', { count: 'exact', head: true }).eq('kind', 'send').eq('ip', ip).gte('created_at', sinceIso),
+        supabaseAdmin.from('otp_attempts').select('id', { count: 'exact', head: true }).eq('kind', 'send').gte('created_at', sinceIso),
+      ]);
+      const ipMax = Math.max(1, Number(process.env.OTP_IP_MAX_PER_10MIN || 12));
+      const globalMax = Math.max(1, Number(process.env.OTP_GLOBAL_MAX_PER_10MIN || 600));
+      if (!byIp.error && (byIp.count || 0) >= ipMax) return NextResponse.json({ error: 'درخواست‌های زیاد؛ چند دقیقه بعد دوباره تلاش کنید' }, { status: 429 });
+      if (!total.error && (total.count || 0) >= globalMax) return NextResponse.json({ error: 'سرویس ارسال کد موقتاً شلوغ است؛ چند دقیقه بعد دوباره تلاش کنید' }, { status: 429 });
+    } catch { /* جدول نیست */ }
+
     // فاصله‌ی دو ارسال و اعتبار کد از «سیاست‌ها و تنظیمات» ادمین خوانده می‌شود (پیش‌فرض ۶۰ و ۱۲۰ ثانیه)
     const resendSec = Math.max(0, await getIntSetting('otp_resend_seconds', 60));
     const expirySec = Math.max(30, await getIntSetting('otp_expiry_seconds', 120));
@@ -49,7 +64,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'کد قبلی تازه ارسال شده است؛ ' + (resendSec >= 60 ? Math.ceil(resendSec / 60) + ' دقیقه' : resendSec + ' ثانیه') + ' بعد دوباره تلاش کنید' }, { status: 429 });
     }
 
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = randomInt(100000, 1000000).toString();   // تصادفی رمزنگارانه (Math.random قابل پیش‌بینی است)
     const expiresAt = new Date(Date.now() + expirySec * 1000);
 
     const ins = await supabaseAdmin
@@ -60,6 +75,8 @@ export async function POST(req: NextRequest) {
     if (ins.error || !ins.data) {
       return NextResponse.json({ error: 'خطا در ایجاد کد' }, { status: 500 });
     }
+
+    try { await supabaseAdmin.from('otp_attempts').insert({ kind: 'send', phone, ip }); } catch { /* جدول نیست */ }
 
     let template = process.env.KAVENEGAR_OTP_TEMPLATE || 'otp';
     if (template === 'plain' && !process.env.KAVENEGAR_SENDER) template = 'otp';
@@ -92,7 +109,7 @@ export async function POST(req: NextRequest) {
     } catch (e: any) {
       await supabaseAdmin.from('otp_codes').delete().eq('id', ins.data.id);
       const timeout = e && e.name === 'AbortError';
-      console.error('OTP Kavenegar error:', e && e.message);
+      console.error('OTP Kavenegar error:', String((e && e.message) || '').split(apiKey).join('***'));   // کلید API در لاگ نیاید
       return NextResponse.json({ error: timeout ? 'ارتباط با سرویس پیامک زمان‌بر شد؛ دوباره تلاش کنید' : 'ارتباط با سرویس پیامک برقرار نشد' }, { status: 504 });
     } finally {
       clearTimeout(timer);

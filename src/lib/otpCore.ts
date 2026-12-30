@@ -19,17 +19,38 @@ export function parseDbTime(v: unknown): number {
   return new Date(t).getTime();
 }
 
-/** محدودیت تلاش اشتباه برای حدس‌زدن کد (در حافظه‌ی همین سرور؛ روی سرورلس فقط حدودی است) */
-function tooManyAttempts(phone: string, max: number): boolean {
+/**
+ * محدودیت تلاش اشتباه برای حدس‌زدن کد.
+ * شمارنده‌ی اصلی در دیتابیس است (جدول otp_attempts، SQL 44) تا بین همه‌ی نمونه‌های سرور مشترک باشد؛
+ * اگر جدول هنوز ساخته نشده، شمارنده‌ی حافظه‌ی همین سرور (حدودی) کار می‌کند.
+ */
+const WINDOW_MS = 10 * 60 * 1000;
+function memCount(phone: string): number {
   const now = Date.now();
-  const arr = (attempts.get(phone) || []).filter((t) => now - t < 10 * 60 * 1000);
+  const arr = (attempts.get(phone) || []).filter((t) => now - t < WINDOW_MS);
   attempts.set(phone, arr);
-  return arr.length >= max;
+  return arr.length;
 }
-function noteFailure(phone: string) {
+async function failureCount(phone: string): Promise<number> {
+  const mem = memCount(phone);
+  try {
+    const since = new Date(Date.now() - WINDOW_MS).toISOString();
+    const r = await supabaseAdmin.from('otp_attempts').select('id', { count: 'exact', head: true }).eq('kind', 'fail').eq('phone', phone).gte('created_at', since);
+    if (!r.error && typeof r.count === 'number') return Math.max(mem, r.count);
+  } catch { /* جدول نیست: حافظه */ }
+  return mem;
+}
+async function noteFailure(phone: string) {
   const arr = attempts.get(phone) || [];
   arr.push(Date.now());
   attempts.set(phone, arr);
+  try { await supabaseAdmin.from('otp_attempts').insert({ kind: 'fail', phone }); } catch { /* جدول نیست */ }
+  // پاک‌سازی گاه‌به‌گاه ردیف‌های قدیمی
+  if (Math.random() < 0.02) { try { await supabaseAdmin.from('otp_attempts').delete().lt('created_at', new Date(Date.now() - 24 * 3600 * 1000).toISOString()); } catch { /* */ } }
+}
+/** با رسیدن به سقف، همه‌ی کدهای باز این شماره «سوخته» می‌شود؛ حدس‌زدن بیشتر هیچ کد معتبری پیدا نمی‌کند */
+async function burnCodes(phone: string) {
+  try { await supabaseAdmin.from('otp_codes').update({ used: true }).eq('phone', phone); } catch { /* */ }
 }
 
 export type OtpCheck = { ok: true } | { ok: false; error: string; status: number };
@@ -44,7 +65,8 @@ export async function consumeOtp(phoneIn: string, codeIn: string): Promise<OtpCh
   }
   // سقف تلاش اشتباه از «سیاست‌ها و تنظیمات» ادمین (پیش‌فرض ۸)
   const maxFail = Math.max(1, await getIntSetting('otp_max_failed_attempts', 8));
-  if (tooManyAttempts(phone, maxFail)) {
+  if ((await failureCount(phone)) >= maxFail) {
+    await burnCodes(phone);
     return { ok: false, error: 'تلاش‌های اشتباه زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید', status: 429 };
   }
   // آخرین کدهای این شماره را می‌گیریم و مقایسه را در کد انجام می‌دهیم
@@ -62,7 +84,7 @@ export async function consumeOtp(phoneIn: string, codeIn: string): Promise<OtpCh
 
   if (!hit) {
     console.error('OTP mismatch: phone=' + phone + ' rows_for_phone=' + rows.length);
-    noteFailure(phone);
+    await noteFailure(phone);
     return { ok: false, error: 'کد وارد شده اشتباه است', status: 400 };
   }
   if (hit.used === true) {
@@ -73,6 +95,8 @@ export async function consumeOtp(phoneIn: string, codeIn: string): Promise<OtpCh
   }
   const upd = await supabaseAdmin.from('otp_codes').update({ used: true }).eq('id', hit.id);
   if (upd.error) console.error('OTP mark used failed:', upd.error.message);
+  try { await supabaseAdmin.from('otp_attempts').delete().eq('kind', 'fail').eq('phone', phone); } catch { /* */ }
+  attempts.delete(phone);
   return { ok: true };
 }
 

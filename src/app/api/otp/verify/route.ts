@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomBytes } from 'crypto';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { consumeOtp, findUserByEmail, loginEmailFor } from '@/lib/otpCore';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+// رمز موقت ورود با کد: تصادفی رمزنگارانه (قبلاً Math.random بود که از روی چند نمونه قابل پیش‌بینی است)
 function randomPassword() {
-  return Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + 'Aa1!';
+  return randomBytes(24).toString('base64url') + 'Aa1!';
 }
 
 /** ورود با کد پیامکی (برای شماره‌ی تازه، حساب هم ساخته می‌شود؛ چون مالکیت شماره با کد ثابت شده است) */

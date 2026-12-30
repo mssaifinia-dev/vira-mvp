@@ -1,5 +1,6 @@
 'use client';
 
+import { readWorkbook } from '@/lib/readSheet';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Modal, Field, inputStyle, btn, badge, fmtDate } from '@/components/admin/ui';
@@ -95,7 +96,7 @@ export default function ShoppingListTools({ prices, selected, onReload, canManag
     if (!f) { setRows([]); setFileName(''); return; }
     try {
       const XLSX: any = await import('xlsx');
-      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+      const wb = readWorkbook(XLSX, await f.arrayBuffer());
       const json: Record<string, unknown>[] = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false });
       // عنوان ستون و نام‌های مجاز هر دو نرمال می‌شوند (پرانتز، ی/ک عربی، نیم‌فاصله، حروف بزرگ و کوچک)
       const pick = (r: Record<string, unknown>, names: string[]) => {

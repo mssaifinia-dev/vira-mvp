@@ -1,5 +1,6 @@
 'use client';
 
+import { readWorkbook } from '@/lib/readSheet';
 import { useEffect, useState } from 'react';
 import { flattenTree, loadCategories } from '@/lib/categories';
 import { supabase } from '@/lib/supabase';
@@ -280,7 +281,7 @@ export default function SellerDashboard() {
 
     try {
       const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer);
+      const workbook = readWorkbook(XLSX, buffer);
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json<any>(sheet);
 

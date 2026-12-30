@@ -48,12 +48,36 @@ async function callGroq(apiKey: string, model: string, systemPrompt: string, mes
   }
 }
 
+const aiHits = new Map<string, number[]>();
+
 export async function POST(req: NextRequest) {
   try {
     const { message, userType } = await req.json();
 
-    if (!message || typeof message !== 'string') {
-      return NextResponse.json({ error: 'پیام معتبر نیست' }, { status: 400 });
+    if (!message || typeof message !== 'string' || message.length > 600) {
+      return NextResponse.json({ error: message && typeof message === 'string' ? 'پیام خیلی طولانی است (حداکثر ۶۰۰ نویسه)' : 'پیام معتبر نیست' }, { status: 400 });
+    }
+
+    // این مسیر بدون ورود قابل استفاده است و هر پیام هزینه‌ی سرویس هوش مصنوعی دارد؛ پس برای هر IP و کل سایت سقف می‌گذاریم
+    // (شمارنده در جدول otp_attempts، SQL 44؛ تا ساخته نشود فقط سقف حافظه‌ی همین سرور اعمال می‌شود)
+    const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || (req.headers.get('x-real-ip') || 'unknown');
+    const ipMax = Math.max(1, Number(process.env.AI_IP_MAX_PER_10MIN || 20));
+    const globalMax = Math.max(1, Number(process.env.AI_GLOBAL_MAX_PER_10MIN || 400));
+    {
+      const now = Date.now();
+      const arr = (aiHits.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000);
+      if (arr.length >= ipMax) return NextResponse.json({ error: 'درخواست‌های زیاد؛ چند دقیقه بعد دوباره امتحان کنید' }, { status: 429 });
+      arr.push(now); aiHits.set(ip, arr);
+      try {
+        const since = new Date(now - 10 * 60 * 1000).toISOString();
+        const [byIp, total] = await Promise.all([
+          supabaseAdmin.from('otp_attempts').select('id', { count: 'exact', head: true }).eq('kind', 'ai').eq('ip', ip).gte('created_at', since),
+          supabaseAdmin.from('otp_attempts').select('id', { count: 'exact', head: true }).eq('kind', 'ai').gte('created_at', since),
+        ]);
+        if (!byIp.error && (byIp.count || 0) >= ipMax) return NextResponse.json({ error: 'درخواست‌های زیاد؛ چند دقیقه بعد دوباره امتحان کنید' }, { status: 429 });
+        if (!total.error && (total.count || 0) >= globalMax) return NextResponse.json({ error: 'دستیار هوشمند موقتاً شلوغ است؛ کمی بعد دوباره امتحان کنید' }, { status: 429 });
+        await supabaseAdmin.from('otp_attempts').insert({ kind: 'ai', ip });
+      } catch { /* جدول نیست */ }
     }
 
     const apiKey = process.env.GROQ_API_KEY;

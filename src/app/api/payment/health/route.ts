@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { routeConfigured, zpProxyBase } from '@/lib/zarinpal';
 import { getGateway } from '@/lib/gateways/registry';
 import { loadGatewayRows } from '@/lib/gateways/resolve';
+import { requirePerm } from '@/lib/serverAuth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,7 +43,8 @@ export async function GET(req: NextRequest) {
     direct: { configured: routeConfigured('direct') },
     proxy: { configured: routeConfigured('proxy') },
   };
-  if (req.nextUrl.searchParams.get('probe') === '1') {
+  // سنجش واقعی دسترسی (درخواست خروجی به زرین‌پال و واسط) فقط برای مدیر مالی؛ عموم فقط وضعیت پیکربندی را می‌بینند (جلوگیری از سوءاستفاده/فشار)
+  if (req.nextUrl.searchParams.get('probe') === '1' && (await requirePerm(req, 'finance', 'view'))) {
     const [d, p] = await Promise.all([
       probe('https://payment.zarinpal.com', false),
       routeConfigured('proxy') ? probe(`${zpProxyBase()}/health`, true) : Promise.resolve(null),

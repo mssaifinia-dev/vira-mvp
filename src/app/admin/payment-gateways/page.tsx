@@ -81,7 +81,8 @@ export default function PaymentGatewaysPage() {
   async function probeRoutes() {
     setRouteBusy(true);
     try {
-      const res = await fetch('/api/payment/health?probe=1', { cache: 'no-store' });
+      const tok = (await supabase.auth.getSession()).data.session?.access_token;
+      const res = await fetch('/api/payment/health?probe=1', { cache: 'no-store', headers: tok ? { Authorization: 'Bearer ' + tok } : {} });
       setRouteHealth(await res.json());
     } catch { setRouteHealth({ error: true }); }
     setRouteBusy(false);

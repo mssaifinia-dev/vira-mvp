@@ -1,5 +1,6 @@
 'use client';
 
+import { readWorkbook } from '@/lib/readSheet';
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useMyPerms } from '@/lib/useMyPerms';
@@ -96,7 +97,7 @@ export default function ImportPage() {
     if (!f) { setRows([]); setFileName(''); return; }
     try {
       const XLSX: any = await import('xlsx');
-      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+      const wb = readWorkbook(XLSX, await f.arrayBuffer());
       const ws = wb.Sheets[wb.SheetNames[0]];
       const json: Record<string, unknown>[] = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false });
       const parsed: Parsed[] = [];
